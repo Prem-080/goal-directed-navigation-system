@@ -1,6 +1,6 @@
 # Folio — Goal-Directed Semantic Navigation
 
-Serve the dist directory over HTTP. For example, run `python -m http.server 8000 --directory dist` and visit localhost:8000. Use a modern browser supporting WebAssembly, module workers and IndexedDB. No API keys or build step are required.
+Run `python run.py` (Python 3.8+) and open http://localhost:8000. The launcher joins the eight included model parts and verifies their SHA-256 before serving the application. For static hosting, run `python run.py --prepare-only` before publishing `dist/`. Use a modern browser supporting WebAssembly, module workers and IndexedDB. No API keys or build step are required.
 
 Import selectable-text PDFs, saved HTML, Markdown or plain text. PDF.js extracts text with page references; HTML headings and Markdown headings define sections. Passage selections preserve surrounding context. The original PDF opens at the referenced page.
 
