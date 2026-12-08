@@ -1,3 +1,4 @@
+import { ReaderAssistant } from "../components/ReaderAssistant"
 import { DocxReader } from "../components/DocxReader"
 import { SourceReader } from "../components/SourceReader"
 import { useState, useEffect, useCallback, useMemo } from 'react'
@@ -11,7 +12,7 @@ import { api } from '../api/client'
 import { cn } from '../utils'
 import type { DocumentOutline, SearchResult, NavigationRoute, NavigationStep, SemanticContextResponse, SemanticRelatedSection } from '../types'
 
-interface LocationState { outline?: DocumentOutline; query?: string }
+interface LocationState { outline?: DocumentOutline; query?: string; results?: SearchResult[]; routes?: NavigationRoute[]; path?: NavigationStep[]; goal?: string; mode?: string }
 
 // ─── Highlight query terms inside a snippet ──────────────────────────────────
 function HighlightedText({ text, query }: { text: string; query: string }) {
@@ -233,7 +234,8 @@ export function ViewerPage() {
   const state = useLocation().state as LocationState | null
   const [outline, setOutline] = useState<DocumentOutline | undefined>(state?.outline)
   const [query, setQuery] = useState(state?.query || '')
-  const [results, setResults] = useState<SearchResult[]>([])
+  const [assistantSearch, setAssistantSearch] = useState<{query: string; results: SearchResult[]} | null>(state?.results && state.query ? {query: state.query, results: state.results} : null)
+  const [results, setResults] = useState<SearchResult[]>(state?.results || [])
   const [activeResult, setActiveResult] = useState<SearchResult | null>(null)
   const [loading, setLoading] = useState(!state?.outline)
   const [searching, setSearching] = useState(false)
@@ -243,11 +245,11 @@ export function ViewerPage() {
   const [loadingContext, setLoadingContext] = useState(false)
 
   const [searchError, setSearchError] = useState('')
-  const [goal, setGoal] = useState('')
-  const [path, setPath] = useState<NavigationStep[]>([])
-  const [routes, setRoutes] = useState<NavigationRoute[]>([])
+  const [goal, setGoal] = useState(state?.goal || '')
+  const [path, setPath] = useState<NavigationStep[]>(state?.path || [])
+  const [routes, setRoutes] = useState<NavigationRoute[]>(state?.routes || [])
   const [routeIndex, setRouteIndex] = useState(0)
-  const [mode, setMode] = useState('hybrid')
+  const [mode, setMode] = useState(state?.mode || 'hybrid')
 
   const loadOutline = useCallback(async () => {
     if (!documentId || outline) return
@@ -295,6 +297,7 @@ export function ViewerPage() {
     try {
       const response = await api.search(documentId, text.trim() || goal.trim(), 10, goal.trim() || undefined, activeResult?.id, mode)
       setResults(response.results)
+      setAssistantSearch({query: text.trim() || goal.trim(), results: response.results})
       setPath(response.navigationPath)
       setRoutes(response.navigationRoutes || [])
       if (response.results[0] && (mode !== 'hybrid' || !goal.trim())) goTo(response.results[0].id)
@@ -324,7 +327,7 @@ export function ViewerPage() {
     <div className="-mx-6 -my-8 h-[calc(100vh-3.5rem)] bg-neutral-100">
       <div className="flex h-full min-h-0">
         {/* ── Left: search + results ── */}
-        <aside className="z-10 flex w-[360px] shrink-0 flex-col border-r border-[#EAEAE8] bg-[#F7F7F5]">
+        <aside className="z-10 flex w-[38%] max-w-[360px] shrink-0 flex-col border-r border-[#EAEAE8] bg-[#F7F7F5]">
           <div className="border-b border-[#EAEAE8] p-5">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -447,22 +450,9 @@ export function ViewerPage() {
               locator={activeResult?.sourceLocation} />}
         </main>
 
-        {/* ── Right: semantic context panel ── */}
-        <aside className="z-10 flex w-[300px] shrink-0 flex-col border-l border-[#EAEAE8] bg-[#F7F7F5]">
-          <div className="border-b border-[#EAEAE8] p-5 bg-white">
-            <h2 className="text-[15px] font-semibold text-[#111111]">Semantic Context</h2>
-            <p className="mt-0.5 text-[12px] text-[#6B6B67]">Connections &amp; related content</p>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            <InsightsPanel
-              semanticContext={semanticContext}
-              loading={loadingContext}
-              query={query}
-              onConceptClick={handleConceptClick}
-              onSectionClick={handleSelectRelatedSection}
-            />
-          </div>
-        </aside>
+        <ReaderAssistant key={documentId} documentId={documentId} search={assistantSearch} onJump={goTo}
+          explore={<InsightsPanel semanticContext={semanticContext} loading={loadingContext}
+            query={query} onConceptClick={handleConceptClick} onSectionClick={handleSelectRelatedSection} />} />
       </div>
     </div>
   )
