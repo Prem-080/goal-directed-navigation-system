@@ -2,9 +2,10 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 import os
+from secrets import compare_digest
 from uuid import uuid4
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -47,6 +48,20 @@ async def lifespan(_):
 
 
 app = FastAPI(title="Folio API", lifespan=lifespan)
+
+@app.middleware("http")
+async def require_proxy_key(request: Request, call_next):
+    if request.url.path == "/api/health" and request.method == "GET":
+        return await call_next(request)
+    expected = os.getenv("FOLIO_PROXY_KEY", "")
+    if os.getenv("RENDER") and not expected:
+        return Response(status_code=503)
+    if expected:
+        supplied = request.headers.get("authorization", "")
+        if not compare_digest(supplied.encode(), ("Bearer " + expected).encode()):
+            return Response(status_code=401)
+    return await call_next(request)
+
 
 
 def node_index(document, node_id):
