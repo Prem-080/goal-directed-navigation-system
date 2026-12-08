@@ -59,6 +59,15 @@ export interface SearchResponse {
   totalResults: number
   goal: string | null
   navigationPath: NavigationStep[]
+  navigationRoutes?: NavigationRoute[]
+}
+
+export interface NavigationRoute {
+  targetId: string
+  targetTitle: string
+  sourceLocation: string
+  score: number
+  steps: NavigationStep[]
 }
 
 export interface NavigationStep {
