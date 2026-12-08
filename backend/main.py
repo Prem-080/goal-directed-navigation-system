@@ -13,7 +13,7 @@ from sqlalchemy import JSON, LargeBinary, String, create_engine, select, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from .ingest import extract, source_preview
-from .retrieval import MODEL_ID, concepts, embeddings, graph, path_steps, rank, tokens
+from .retrieval import MODEL_ID, concepts, embeddings, graph, numbered_results, path_steps, rank, tokens
 from .web_source import MAX_BYTES, fetch
 
 BASE = Path(__file__).resolve().parent
@@ -154,6 +154,16 @@ def original(document_id: str):
                         headers={"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"})
 
 
+@app.get("/api/docx/{document_id}")
+def docx_source(document_id: str):
+    with Session(engine) as session:
+        doc = require(session, document_id)
+        if not doc.original or doc.kind != "document" or not doc.title.lower().endswith(".docx"):
+            raise HTTPException(404, "Re-upload the DOCX to open the original document.")
+        return Response(doc.original, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        headers={"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"})
+
+
 @app.get("/api/preview/{document_id}")
 def preview(document_id: str):
     with Session(engine) as session:
@@ -210,6 +220,9 @@ class Query(BaseModel):
 
 
 def search_values(doc, query, mode, current):
+    exact = numbered_results(doc.passages, query)
+    if exact is not None:
+        return exact
     if mode == "keyword":
         return rank(doc.passages, doc.concepts, query, mode)
     try:
