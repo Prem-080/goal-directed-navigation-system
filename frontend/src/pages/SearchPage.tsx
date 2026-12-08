@@ -62,6 +62,12 @@ export function SearchPage() {
       setResults(response.results)
       setNavigationPath(response.navigationPath)
       setSearched(true)
+      if (response.results[0]) {
+        navigate(`/viewer/${documentId}/${response.results[0].id}`, {
+          state: {outline, query: query.trim(), goal, mode: searchMode, results: response.results,
+            path: response.navigationPath, routes: response.navigationRoutes},
+        })
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Search failed')
     } finally {
