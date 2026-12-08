@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import JSON, LargeBinary, String, create_engine, select, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
-from .ingest import extract
+from .ingest import extract, source_preview
 from .retrieval import MODEL_ID, concepts, embeddings, graph, path_steps, rank, tokens
 from .web_source import MAX_BYTES, fetch
 
@@ -97,7 +97,7 @@ def ingest(title, data, url=None):
     edges = [{"source": left, "target": right, **props} for left, right, props in network.edges(data=True)]
     doc = Document(id=doc_id, title=title, url=url or (f"/api/source/{doc_id}" if pdf else f"upload://{title}"),
                    kind="web" if url else "pdf" if pdf else "document", passages=rows, concepts=labels,
-                   edges=edges, vectors=None, original=data if pdf else None)
+                   edges=edges, vectors=None, original=data)
     with Session(engine, expire_on_commit=False) as session, session.begin():
         session.add(doc)
     return {"outline": outline(doc)}
@@ -148,10 +148,20 @@ def get_outline(document_id: str):
 def original(document_id: str):
     with Session(engine) as session:
         doc = require(session, document_id)
-        if not doc.original:
+        if doc.kind != "pdf" or not doc.original:
             raise HTTPException(404, "No original PDF is stored.")
         return Response(doc.original, media_type="application/pdf",
                         headers={"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"})
+
+
+@app.get("/api/preview/{document_id}")
+def preview(document_id: str):
+    with Session(engine) as session:
+        doc = require(session, document_id)
+        if not doc.original:
+            raise HTTPException(404, "This import has no saved source. Re-import the file or URL to enable the reader.")
+        filename = "source.html" if doc.kind == "web" else doc.title
+        return {"html": source_preview(filename, doc.original)}
 
 
 @app.get("/api/section/{document_id}/{node_id}")
@@ -241,11 +251,17 @@ def search(input: Query):
                         "structuralScore": float(row["title"] != "Opening"),
                         "contextCompleteness": (1 + bool(before) + bool(after)) / 3,
                         "contextBefore": before, "contextAfter": after})
-    steps = []
+    routes = []
     if goal_hits and (goal or current is not None) and input.searchMode == "hybrid":
-        steps = path_steps(graph(rows, doc.concepts), rows, current if current is not None else 0, goal_hits[0][0])
+        network = graph(rows, doc.concepts)
+        start = current if current is not None else 0
+        for target, score, _, _ in goal_hits[:3]:
+            routes.append({"targetId": rows[target]["id"], "targetTitle": rows[target]["title"],
+                           "sourceLocation": rows[target]["sourceLocation"], "score": score,
+                           "steps": path_steps(network, rows, start, target)})
     return {"query": query, "goal": goal or None, "results": results, "totalResults": len(hits),
-            "navigationPath": steps, "goalTerms": list(dict.fromkeys(tokens(goal or query)))[:8]}
+            "navigationPath": routes[0]["steps"] if routes else [], "navigationRoutes": routes,
+            "goalTerms": list(dict.fromkeys(tokens(goal or query)))[:8]}
 
 
 class Evaluation(BaseModel):
