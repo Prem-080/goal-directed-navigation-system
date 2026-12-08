@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@mlc-ai/web-llm": "^0.2.89",
     "@tailwindcss/vite": "^4.3.3",
     "docx-preview": "^0.4.1",
     "react": "^18.3.1",
