@@ -335,9 +335,9 @@ def assistant(input: AssistantRequest):
     payload = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"maxOutputTokens": 350, "temperature": 0.2},
+        "generationConfig": {"maxOutputTokens": 350, "temperature": 0.2, "thinkingConfig": {"thinkingLevel": "minimal"}},
     }
-    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent"
+    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent"
     try:
         request = URLRequest(url, data=dumps(payload).encode(), headers={
             "Content-Type": "application/json", "x-goog-api-key": key,
