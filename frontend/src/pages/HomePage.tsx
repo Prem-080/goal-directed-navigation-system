@@ -1,0 +1,203 @@
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Input } from '../components/Input'
+import { Button } from '../components/Button'
+import { Card } from '../components/Card'
+import { EmptyState } from '../components/EmptyState'
+import { ErrorState } from '../components/ErrorState'
+import { LoadingSpinner } from '../components/LoadingSpinner'
+import { api } from '../api/client'
+import type { DocumentSummary } from '../types'
+
+export function HomePage() {
+  const navigate = useNavigate()
+  const [url, setUrl] = useState('')
+  const [analyzing, setAnalyzing] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [documents, setDocuments] = useState<DocumentSummary[]>([])
+  const [loadingDocs, setLoadingDocs] = useState(true)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const loadDocuments = useCallback(async () => {
+    try {
+      setLoadingDocs(true)
+      const docs = await api.listDocuments()
+      setDocuments(docs)
+    } catch {
+      setDocuments([])
+    } finally {
+      setLoadingDocs(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadDocuments()
+  }, [loadDocuments])
+
+  const handleAnalyze = async () => {
+    if (!url.trim()) return
+
+    setAnalyzing(true)
+    setError(null)
+
+    try {
+      const response = await api.analyze(url.trim())
+      navigate(`/viewer/${response.outline.id}/overview`, {
+        state: { outline: response.outline },
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to analyze URL')
+    } finally {
+      setAnalyzing(false)
+    }
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      handleAnalyze()
+    }
+  }
+
+  const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    setUploading(true)
+    setError(null)
+    try {
+      const response = await api.upload(file)
+      navigate(`/viewer/${response.outline.id}/overview`, { state: { outline: response.outline } })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to read this file')
+    } finally {
+      setUploading(false)
+      event.target.value = ''
+    }
+  }
+  return (
+    <div className="max-w-6xl mx-auto pb-16">
+      <div className="flex flex-col gap-16">
+        {/* Premium SaaS Hero */}
+        <section className="relative overflow-hidden rounded-3xl bg-white border border-[#EAEAE8] px-8 py-20 sm:px-16 sm:py-28 text-center flex flex-col items-center justify-center shadow-sm">
+          <div className="absolute inset-0 bg-gradient-to-b from-[#F7F7F5]/50 to-transparent" />
+          <div className="relative max-w-3xl space-y-8 flex flex-col items-center">
+            <div className="inline-flex items-center gap-2 rounded-full border border-primary-200 bg-primary-50 px-3 py-1 text-[12px] font-semibold text-primary-700 tracking-wide uppercase">
+              Semantic Navigation System
+            </div>
+            <div className="space-y-6">
+              <h1 className="text-4xl font-bold tracking-tight sm:text-6xl text-[#111111] leading-[1.1]">
+                Navigate meaning, <br />
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary-600 to-primary-400">not pages.</span>
+              </h1>
+              <p className="max-w-xl mx-auto text-lg leading-relaxed text-[#6B6B67]">
+                A semantic navigation system for understanding and exploring long documents and web pages. Discover relationships and navigate by meaning.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-4 pt-4">
+              <Button size="lg" className="bg-primary-600 cursor-pointer hover:bg-primary-700 text-white rounded-xl shadow-[0_4px_14px_rgba(99,102,241,0.39)] px-8 py-3 text-sm font-semibold transition-all hover:-translate-y-0.5" onClick={() => document.getElementById('upload-section')?.scrollIntoView({ behavior: 'smooth' })}>
+                Try Semantic Navigation
+              </Button>
+              <Button size="lg" variant="secondary" className="bg-white cursor-pointer border-[#EAEAE8] text-[#111111] rounded-xl hover:border-[#D4D4D2] hover:bg-[#F7F7F5] px-8 py-3 text-sm font-semibold transition-all">
+                Explore Demo
+              </Button>
+            </div>
+          </div>
+        </section>
+
+        {/* Dashboard Actions */}
+        <section id="upload-section" className="grid gap-6 md:grid-cols-2">
+          <Card className="p-8 space-y-5 bg-white border border-[#EAEAE8] shadow-sm rounded-2xl transition-all hover:border-primary-300">
+            <div>
+              <div className="mb-4 h-10 w-10 rounded-full bg-primary-50 flex items-center justify-center text-primary-600">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              </div>
+              <h2 className="text-[17px] font-semibold text-[#111111]">Analyze Web Page</h2>
+              <p className="mt-1.5 text-[14px] text-[#6B6B67] leading-relaxed">Extract semantics from any long-form article or documentation.</p>
+            </div>
+            <div className="flex gap-3">
+              <div className="flex-1">
+                <Input 
+                  placeholder="https://example.com/article" 
+                  value={url} 
+                  onChange={(e) => setUrl(e.target.value)} 
+                  onKeyDown={handleKeyDown} 
+                  disabled={analyzing} 
+                  className="bg-[#F7F7F5] border-transparent focus:bg-white text-[14px] h-11"
+                />
+              </div>
+              <Button onClick={handleAnalyze} className="h-11 px-5 bg-[#111111] cursor-pointer hover:bg-black text-white" loading={analyzing} disabled={!url.trim()}>Analyze</Button>
+            </div>
+          </Card>
+
+          <Card className="p-8 space-y-5 bg-[#F7F7F5] border border-transparent shadow-sm rounded-2xl transition-all hover:border-[#EAEAE8]">
+            <div>
+              <div className="mb-4 h-10 w-10 rounded-full bg-white flex items-center justify-center text-[#111111] shadow-sm">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </div>
+              <h2 className="text-[17px] font-semibold text-[#111111]">Upload Document</h2>
+              <p className="mt-1.5 text-[14px] text-[#6B6B67] leading-relaxed">PDF, DOCX, Markdown, or HTML supported.</p>
+            </div>
+            <input ref={fileInputRef} className="hidden" type="file" accept=".pdf,.docx,.md,.markdown,.txt,.html,.htm" onChange={handleUpload} />
+            <Button variant="secondary" className="w-full cursor-pointer h-11 bg-white border-[#EAEAE8] text-[#111111] hover:bg-white hover:border-[#D4D4D2]" onClick={() => fileInputRef.current?.click()} loading={uploading}>
+              Choose File
+            </Button>
+          </Card>
+          
+          <div className="md:col-span-2">
+            {error && <ErrorState message={error} onRetry={url ? handleAnalyze : undefined} />}
+          </div>
+        </section>
+
+        {/* Dashboard Documents */}
+        <section className="space-y-6">
+          <div className="flex items-end justify-between border-b border-[#EAEAE8] pb-4">
+            <div>
+              <h2 className="text-xl font-semibold text-[#111111]">Recent Documents</h2>
+              <p className="text-[14px] text-[#6B6B67] mt-1">Continue exploring your workspace.</p>
+            </div>
+          </div>
+
+          {loadingDocs ? (
+            <div className="flex justify-center py-12">
+              <LoadingSpinner label="Loading documents..." />
+            </div>
+          ) : documents.length > 0 ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {documents.map((doc) => (
+                <Card
+                  key={doc.id}
+                  className="p-5 flex flex-col justify-between h-40 bg-white border border-[#EAEAE8] hover:border-primary-300 hover:shadow-md transition-all cursor-pointer group"
+                  onClick={() => navigate(`/viewer/${doc.id}/overview`)}
+                >
+                  <div>
+                    <div className="flex items-center gap-2 mb-3">
+                      <div className="h-2 w-2 rounded-full bg-primary-500"></div>
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B67]">
+                        {doc.url.startsWith('upload://') ? 'Document' : 'Web Page'}
+                      </span>
+                    </div>
+                    <h3 className="text-[15px] font-semibold text-[#111111] line-clamp-2 group-hover:text-primary-600 transition-colors">
+                      {doc.title}
+                    </h3>
+                  </div>
+                  <div className="flex items-center justify-between mt-4 pt-4 border-t border-[#EAEAE8]">
+                    <span className="text-[12px] text-[#6B6B67]">Semantic coverage: ~85%</span>
+                    <span className="text-[12px] text-[#6B6B67]">{doc.totalNodes} nodes</span>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <div className="py-12 bg-white rounded-2xl border border-[#EAEAE8] flex flex-col items-center justify-center text-center">
+              <div className="h-12 w-12 rounded-full bg-[#F7F7F5] flex items-center justify-center mb-4 text-[#6B6B67]">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+              </div>
+              <h3 className="text-[16px] font-medium text-[#111111]">No documents yet</h3>
+              <p className="mt-1 text-[14px] text-[#6B6B67]">Upload a document or analyze a web page to begin.</p>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}

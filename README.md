@@ -1,17 +1,48 @@
-# Folio — Goal-Directed Semantic Navigation
+# Folio · Goal-Directed Semantic Navigation
 
-Run `python run.py` (Python 3.8+) and open http://localhost:8000. The launcher joins the eight included model parts and verifies their SHA-256 before serving the application. For static hosting, run `python run.py --prepare-only` before publishing `dist/`. Use a modern browser supporting WebAssembly, module workers and IndexedDB. No API keys or build step are required.
+Search inside a document, jump to its source passage, and follow a concept-linked reading path toward a stated goal. The React workspace is based on the in-document search prototype. Its backend implements the document, search, graph, navigation and evaluation workflows from the goal-directed prototype.
 
-Import selectable-text PDFs, saved HTML, Markdown or plain text. PDF.js extracts text with page references; HTML headings and Markdown headings define sections. Passage selections preserve surrounding context. The original PDF opens at the referenced page.
+## Run the full project
 
-Keyword mode uses BM25. Semantic mode embeds titles, passages and queries with quantized all-MiniLM-L6-v2, mean pooling and L2 normalization. Guided mode combines cosine similarity, BM25 and shared-concept edges from the current passage. A bounded beam search ranks short routes using concept, adjacent-passage and direct goal edges. Related concepts are corpus-derived terms; prerequisite relations are not inferred. Reading history supports branching and back/forward navigation.
+Requires Python 3.10+ and Node.js 20+.
 
-Documents, original PDFs and vectors reside in the current browser's IndexedDB. History resides in localStorage. Clearing site data removes the workspace. Scanned image-only PDFs require OCR before importing. On first semantic search, the browser loads the bundled model and WASM runtime from the same origin. No submitted document or query is sent to a model service.
+```sh
+python -m venv .venv
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+# macOS or Linux
+# source .venv/bin/activate
 
-## Bundled dependencies
+python -m pip install -r backend/requirements.txt
+python run.py --prepare-only
+npm --prefix frontend ci
+npm --prefix frontend run build
+python -m uvicorn backend.main:app
+```
 
-- Xenova/all-MiniLM-L6-v2, quantized ONNX export of sentence-transformers/all-MiniLM-L6-v2 (Apache-2.0).
-- Transformers.js 2.17.2 (Apache-2.0), ONNX Runtime Web (MIT).
-- Mozilla PDF.js and its bundled font and character map resources, see dist/vendor/PDFJS-LICENSE.
+Open http://127.0.0.1:8000. The backend serves the built React application and the API. To edit the React frontend with hot reload, keep FastAPI running and use `npm --prefix frontend run dev`. FastAPI's endpoint documentation is at http://127.0.0.1:8000/docs.
 
-Run the retrieval and navigation checks with `node --test tests/*.mjs`.
+Optional entity extraction uses spaCy's English model. Install it with `python -m spacy download en_core_web_sm`. If it is absent, concept labels come from frequent terms in each passage.
+
+## How navigation works
+
+1. Import a selectable-text PDF, DOCX, saved HTML page, Markdown, or TXT file. Public HTML URLs can also be imported. Ingestion records page numbers or block positions and stores passages and typed graph links in SQLite. PDF source views open at the selected page. Other sources show the extracted passages with the active passage highlighted.
+2. Choose Keyword for BM25+, Semantic for MiniLM cosine similarity, or Hybrid to combine semantic similarity, keyword match, and graph proximity to the current passage. The ranking score is a relative relevance score, not an estimated probability.
+3. Give a reading goal to generate a weighted shortest path over document order and shared-concept links. Each step opens a source passage and explains the edge. Shared terms imply topical relatedness. Domain prerequisites require explicit source annotations and are not inferred.
+4. Open **Passage graph and retrieval evaluation** on the search page. Select a passage to inspect its edges. Mark relevant passages and run a query to compare P@1, P@3, P@5, average precision, reciprocal rank and top-result accuracy. Average precision and reciprocal rank are per-query measurements. Aggregate results over a labelled query set to report MAP and MRR.
+
+## Model training and inference
+
+Folio uses the pretrained English `sentence-transformers/all-MiniLM-L6-v2` checkpoint. The original authors started with MiniLM-L6-H384-uncased and fine-tuned it on more than one billion paired texts. They computed cosine similarity between possible pairs in a batch and applied cross-entropy against the true pairings. The model card reports 100,000 training steps with AdamW, a batch size of 1,024, a learning rate of 2e-5 and up to 128 training tokens. [Upstream model card and training data](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
+
+Folio performs inference only. Importing a file, typing a query or marking relevance does not update model weights. The CPU server runs the bundled quantized ONNX export through ONNX Runtime. It truncates at 256 wordpieces, mean-pools token outputs with the attention mask, and L2-normalizes each 384-dimensional embedding. It caches passage embeddings in SQLite and encodes each query at search time. `run.py --prepare-only` reconstructs the bundled ONNX file from the committed parts and verifies its SHA-256. [Quantized export](https://huggingface.co/Xenova/all-MiniLM-L6-v2)
+
+## Hosting and limits
+
+The private Sites deployment is the browser-only edition in `dist/`. It runs the same MiniLM checkpoint through Transformers.js and stores documents in browser IndexedDB. Sites serves that static deployment. The React and FastAPI edition requires a Python-capable host to run SQLite and ONNX Runtime on the server.
+
+The full-stack database defaults to `backend/data/folio.db`. Uploaded PDFs and extracted passages persist there. Run on loopback for private local use. To serve multiple users, configure host access controls and per-user data isolation. Scanned PDFs need OCR before import. Public URLs must return HTML and can only use the standard HTTP/HTTPS ports.
+
+## Checks
+
+Run `npm --prefix frontend run build` for type-checking and the production frontend build. Run `node --test tests/*.mjs` for browser-edition retrieval checks.

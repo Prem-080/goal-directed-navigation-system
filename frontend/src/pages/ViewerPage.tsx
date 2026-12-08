@@ -1,0 +1,457 @@
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useParams, useLocation, useNavigate } from 'react-router-dom'
+import { Badge } from '../components/Badge'
+import { LoadingSpinner } from '../components/LoadingSpinner'
+import { ErrorState } from '../components/ErrorState'
+import { Button } from '../components/Button'
+import { Input } from '../components/Input'
+import { api } from '../api/client'
+import { cn } from '../utils'
+import type { DocumentOutline, SearchResult, NavigationStep, SemanticContextResponse, SemanticRelatedSection } from '../types'
+
+interface LocationState { outline?: DocumentOutline; query?: string }
+
+// ─── Highlight query terms inside a snippet ──────────────────────────────────
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  const parts = useMemo(() => {
+    if (!query.trim()) return [{ text, highlight: false }]
+    const terms = query
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    const pattern = new RegExp(`(${terms.join('|')})`, 'gi')
+    const splits = text.split(pattern)
+    return splits.map((s, i) => ({
+      text: s,
+      highlight: i % 2 === 1,
+    }))
+  }, [text, query])
+
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.highlight ? (
+          <mark key={i} className="bg-yellow-200 text-yellow-900 rounded px-0.5 not-italic">
+            {p.text}
+          </mark>
+        ) : (
+          <span key={i}>{p.text}</span>
+        )
+      )}
+    </>
+  )
+}
+
+// ─── Confidence pill ──────────────────────────────────────────────────────────
+function ConfidencePill({ score }: { score: number }) {
+  const pct = Math.round(score * 100)
+  const color =
+    pct >= 60
+      ? 'bg-emerald-50 text-emerald-700'
+      : pct >= 35
+      ? 'bg-amber-50 text-amber-700'
+      : 'bg-neutral-100 text-neutral-500'
+  return (
+    <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold', color)}>
+      {pct}%
+    </span>
+  )
+}
+
+// ─── Search result card in the left sidebar ───────────────────────────────────
+function ResultCard({
+  result,
+  active,
+  query,
+  onClick,
+}: {
+  result: SearchResult
+  active: boolean
+  query: string
+  onClick: () => void
+}) {
+  // Use first meaningful sentence of content as snippet, not the title
+  const snippet = useMemo(() => {
+    const text = result.content.replace(/\s+/g, ' ').trim()
+    // Skip content that just repeats the title
+    const clean = text.startsWith(result.title.slice(0, 40)) ? text.slice(result.title.length).trim() : text
+    const excerpt = clean.slice(0, 160)
+    // Try to end on a sentence
+    const dot = excerpt.lastIndexOf('. ')
+    return dot > 40 ? excerpt.slice(0, dot + 1) : (excerpt + (clean.length > 160 ? '…' : ''))
+  }, [result])
+
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        'w-full cursor-pointer rounded-xl px-4 py-3.5 text-left transition-all border',
+        active
+          ? 'bg-white border-primary-300 shadow-[0_2px_8px_rgba(99,102,241,0.12)]'
+          : 'bg-transparent border-transparent hover:bg-[#EAEAE8]/50 hover:border-[#EAEAE8]'
+      )}
+    >
+      <div className="flex items-start justify-between gap-2 mb-1.5">
+        <p className="line-clamp-2 text-[13px] font-semibold text-[#111111] leading-snug">
+          {result.title}
+        </p>
+        <ConfidencePill score={result.confidence} />
+      </div>
+      {snippet && (
+        <p className="mt-1 line-clamp-2 text-[12px] leading-[1.55] text-[#6B6B67]">
+          <HighlightedText text={snippet} query={query} />
+        </p>
+      )}
+      {result.sourceLocation && (
+        <p className="mt-2 text-[11px] font-medium text-primary-600 font-mono">
+          {result.sourceLocation}
+        </p>
+      )}
+    </button>
+  )
+}
+
+// ─── AI Insights panel ────────────────────────────────────────────────────────
+function InsightsPanel({
+  semanticContext,
+  loading,
+  query,
+  onConceptClick,
+  onSectionClick,
+}: {
+  semanticContext: SemanticContextResponse | null
+  loading: boolean
+  query: string
+  onConceptClick: (c: string) => void
+  onSectionClick: (s: SemanticRelatedSection) => void
+}) {
+  if (loading) {
+    return (
+      <div className="py-12 flex justify-center">
+        <LoadingSpinner size="sm" label="Analyzing context..." />
+      </div>
+    )
+  }
+
+  if (!semanticContext) {
+    return (
+      <div className="px-1 py-8 text-center">
+        <p className="text-[13px] leading-6 text-[#6B6B67]">
+          Select a search result to explore its semantic connections.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-8">
+      {/* AI Insights */}
+      <div>
+        <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#6B6B67] mb-3">
+          What's in this section
+        </h3>
+        <div className="rounded-2xl border border-primary-100 bg-gradient-to-br from-primary-50/80 to-white p-4 shadow-sm">
+          <p className="text-[13px] text-[#111111] leading-relaxed">
+            <HighlightedText text={semanticContext.insights} query={query} />
+          </p>
+          {semanticContext.breadcrumb.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1 text-[10px] font-mono">
+              {semanticContext.breadcrumb.slice(-3).map((b, i, arr) => (
+                <span key={i} className="flex items-center gap-1">
+                  <span className="rounded bg-primary-100 px-1.5 py-0.5 text-primary-700">{b}</span>
+                  {i < arr.length - 1 && <span className="text-neutral-300">›</span>}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Key Concepts */}
+      {semanticContext.relatedConcepts.length > 0 && (
+        <div>
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#6B6B67] mb-3">
+            Key Concepts
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {semanticContext.relatedConcepts.map((concept) => (
+              <button
+                key={concept}
+                onClick={() => onConceptClick(concept)}
+                className="inline-flex items-center rounded-lg bg-white border border-[#EAEAE8] px-3 py-1.5 text-[12px] font-medium text-[#111111] shadow-sm hover:border-primary-300 hover:text-primary-600 transition-colors cursor-pointer"
+              >
+                {concept}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Related Sections */}
+      {semanticContext.relatedSections.length > 0 && (
+        <div>
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#6B6B67] mb-3">
+            Related Sections
+          </h3>
+          <div className="space-y-2">
+            {semanticContext.relatedSections.map((sec) => (
+              <div
+                key={sec.id}
+                onClick={() => onSectionClick(sec)}
+                className="rounded-xl border border-[#EAEAE8] bg-white p-3.5 hover:border-primary-300 shadow-sm transition-all cursor-pointer group"
+              >
+                <div className="flex justify-between items-start gap-2 mb-1">
+                  <span className="text-[13px] font-semibold text-[#111111] group-hover:text-primary-600 transition-colors leading-snug line-clamp-2">
+                    {sec.title}
+                  </span>
+                  <ConfidencePill score={sec.confidence} />
+                </div>
+                {sec.snippet && (
+                  <p className="text-[11px] text-[#6B6B67] line-clamp-2 leading-[1.5] mt-1">
+                    {sec.snippet}
+                  </p>
+                )}
+                {sec.sourceLocation && (
+                  <p className="mt-1.5 text-[10px] font-mono text-primary-500">{sec.sourceLocation}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─── Main ViewerPage ──────────────────────────────────────────────────────────
+export function ViewerPage() {
+  const { documentId, nodeId } = useParams<{ documentId: string; nodeId: string }>()
+  const navigate = useNavigate()
+  const state = useLocation().state as LocationState | null
+  const [outline, setOutline] = useState<DocumentOutline | undefined>(state?.outline)
+  const [query, setQuery] = useState(state?.query || '')
+  const [results, setResults] = useState<SearchResult[]>([])
+  const [activeResult, setActiveResult] = useState<SearchResult | null>(null)
+  const [loading, setLoading] = useState(!state?.outline)
+  const [searching, setSearching] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const [semanticContext, setSemanticContext] = useState<SemanticContextResponse | null>(null)
+  const [loadingContext, setLoadingContext] = useState(false)
+
+  const activePassage = useRef<HTMLElement>(null)
+  const [searchError, setSearchError] = useState('')
+  const [path, setPath] = useState<NavigationStep[]>([])
+  const [mode, setMode] = useState('hybrid')
+
+  const loadOutline = useCallback(async () => {
+    if (!documentId || outline) return
+    try { setOutline(await api.getOutline(documentId)) }
+    catch (err) { setError(err instanceof Error ? err.message : 'Could not open this source') }
+    finally { setLoading(false) }
+  }, [documentId, outline])
+  useEffect(() => { loadOutline() }, [loadOutline])
+
+  useEffect(() => {
+    if (!outline || !nodeId) return
+    const index = outline.nodes.findIndex(node => node.id === nodeId)
+    const section = outline.nodes[index]
+    if (!section) return
+    setActiveResult({
+      ...section, path: [outline.title, section.title], confidence: 0, semanticScore: 0,
+      keywordScore: 0, structuralScore: 0, contextCompleteness: 0,
+      breadcrumb: [outline.title], contextBefore: outline.nodes[index - 1]?.content ?? null,
+      contextAfter: outline.nodes[index + 1]?.content ?? null,
+    })
+  }, [outline, nodeId])
+  useEffect(() => {
+    activePassage.current?.scrollIntoView({block: 'nearest'})
+  }, [activeResult?.id])
+  function goTo(id: string) {
+    navigate('/viewer/' + documentId + '/' + id, {state: {outline, query}})
+  }
+
+  // Fetch semantic context when active section changes
+  useEffect(() => {
+    if (!documentId || !activeResult) return
+    let mounted = true
+    setLoadingContext(true)
+    api.getSemanticContext(documentId, activeResult.id)
+      .then((data) => { if (mounted) setSemanticContext(data) })
+      .catch(() => { if (mounted) setSemanticContext(null) })
+      .finally(() => { if (mounted) setLoadingContext(false) })
+    return () => { mounted = false }
+  }, [documentId, activeResult])
+
+  const search = async (text = query) => {
+    if (!documentId || !text.trim()) return
+    setSearching(true)
+    setSearchError('')
+    setPath([])
+    try {
+      const response = await api.search(documentId, text.trim(), 10, undefined, activeResult?.id, mode)
+      setResults(response.results)
+      setPath(response.navigationPath)
+      if (response.results[0] && mode !== 'hybrid') goTo(response.results[0].id)
+    } catch (error) {
+      setSearchError(error instanceof Error ? error.message : 'Search failed.')
+    } finally {
+      setSearching(false)
+    }
+  }
+
+  const handleConceptClick = (concept: string) => {
+    setQuery(concept)
+    void search(concept)
+  }
+  const handleSelectRelatedSection = (section: SemanticRelatedSection) => goTo(section.id)
+
+  if (loading) return <div className="flex justify-center py-24"><LoadingSpinner size="lg" label="Opening source..." /></div>
+  if (error || !outline || !documentId) return <ErrorState message={error || 'Source not found'} onRetry={loadOutline} />
+
+  const isPdf = outline.sourceType === 'pdf'
+  const isUploadedDocument = outline.sourceType === 'document'
+  const page = activeResult?.sourceLocation?.match(/Page\s+(\d+)/i)?.[1]
+  const sourceUrl = `/api/source/${documentId}${page ? `#page=${page}` : ''}`
+
+  return (
+    <div className="-mx-6 -my-8 h-[calc(100vh-3.5rem)] bg-neutral-100">
+      <div className="flex h-full min-h-0">
+        {/* ── Left: search + results ── */}
+        <aside className="z-10 flex w-[360px] shrink-0 flex-col border-r border-[#EAEAE8] bg-[#F7F7F5]">
+          <div className="border-b border-[#EAEAE8] p-5">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-[15px] font-semibold text-[#111111]">{outline.title}</p>
+                <p className="mt-0.5 text-[12px] text-[#6B6B67]">
+                  {isPdf ? 'PDF document' : isUploadedDocument ? 'Uploaded document' : 'Website source'}
+                </p>
+              </div>
+              <Badge variant="info" size="sm" className="bg-primary-50 text-primary-700 border-primary-200">Source</Badge>
+            </div>
+            <div className="flex gap-2">
+              <div className="min-w-0 flex-1">
+                <Input
+                  placeholder="Search semantic meaning..."
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && search()}
+                  disabled={searching}
+                  className="bg-white border-[#EAEAE8] focus:border-primary-500 focus:ring-primary-500 rounded-lg text-sm"
+                />
+              </div>
+              <Button size="sm" onClick={() => void search()} loading={searching} disabled={!query.trim()} className="bg-primary-600 hover:bg-primary-700 text-white rounded-lg px-4">
+                Search
+              </Button>
+            </div>
+            <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.15em] text-[#6B6B67]">
+              Semantic search enabled
+            </p>
+          </div>
+
+          {path.length > 0 && <details className="mx-5 mb-2 rounded border p-2 text-sm">
+            <summary className="cursor-pointer font-semibold">Reading path · {path.length} passages</summary>
+            <ol className="list-decimal pl-5">
+              {path.map(step => <li key={step.nodeId}><button className="text-left underline" onClick={() => goTo(step.nodeId)}>{step.title}</button> <span>{step.reason}</span></li>)}
+            </ol>
+          </details>}
+          {searchError && <p role="alert" className="px-5 text-sm text-red-700">{searchError}</p>}
+          <label className="px-5 py-2 text-sm">Search mode
+            <select className="ml-2 rounded border" value={mode} onChange={event => setMode(event.target.value)}>
+              <option value="hybrid">Guided hybrid</option><option value="semantic">Semantic</option><option value="keyword">Keyword</option>
+            </select>
+          </label>
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            {results.length === 0 ? (
+              <div className="px-4 py-8 text-center">
+                <p className="text-sm leading-6 text-[#6B6B67]">
+                  Search for a concept, phrase, or question. The system finds meaning, not just keywords.
+                </p>
+              </div>
+            ) : (
+              <>
+                <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#6B6B67]">
+                  Semantic matches · {results.length} found
+                </p>
+                <div className="space-y-1">
+                  {results.map((result) => (
+                    <ResultCard
+                      key={result.id}
+                      result={result}
+                      active={activeResult?.id === result.id}
+                      query={query}
+                      onClick={() => goTo(result.id)}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </aside>
+
+        {/* ── Center: document viewer ── */}
+        <main className="relative min-w-0 flex-1 bg-white">
+          <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-6 backdrop-blur-md">
+            <div className="min-w-0 flex items-center gap-3">
+              <span className="text-[13px] font-medium text-[#6B6B67]">{isPdf ? 'PDF Viewer' : 'Website Viewer'}</span>
+              {activeResult && (
+                <>
+                  <div className="h-4 w-px bg-[#EAEAE8]" />
+                  <span className="text-[13px] font-medium text-primary-600 truncate max-w-[400px]">
+                    Match: {activeResult.title}
+                  </span>
+                </>
+              )}
+            </div>
+            {!isPdf && !isUploadedDocument && (
+              <a
+                href={outline.url}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1.5 rounded-lg border border-[#EAEAE8] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111111] shadow-sm hover:border-primary-300 hover:text-primary-600 transition-colors"
+              >
+                Open Original
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 9.5L9.5 2.5M9.5 2.5H4.5M9.5 2.5V7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              </a>
+            )}
+          </div>
+
+          {isPdf && activeResult && <div className="absolute bottom-4 left-4 right-4 z-10 rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
+            <strong>{activeResult.sourceLocation}</strong>
+            <p className="line-clamp-3"><HighlightedText text={activeResult.content} query={query} /></p>
+          </div>}
+          {isPdf ? <iframe key={sourceUrl} title={outline.title} src={sourceUrl}
+            className="h-full w-full border-0 pt-14 bg-white" /> :
+            <div className="h-full overflow-auto bg-white px-5 pt-16 lg:px-10">
+              {outline.nodes.map(section => (
+                <section key={section.id} ref={section.id === activeResult?.id ? activePassage : undefined}
+                  className={cn('my-4 rounded-lg p-4', section.id === activeResult?.id && 'border-l-4 border-primary-600 bg-primary-50')}>
+                  <button className="text-lg font-semibold text-left" onClick={() => goTo(section.id)}>{section.title}</button>
+                  <p className="text-xs text-neutral-500">{section.sourceLocation}</p>
+                  <p className="mt-2 leading-relaxed"><HighlightedText text={section.content} query={section.id === activeResult?.id ? query : ''} /></p>
+                </section>
+              ))}
+            </div>}
+        </main>
+
+        {/* ── Right: semantic context panel ── */}
+        <aside className="z-10 flex w-[300px] shrink-0 flex-col border-l border-[#EAEAE8] bg-[#F7F7F5]">
+          <div className="border-b border-[#EAEAE8] p-5 bg-white">
+            <h2 className="text-[15px] font-semibold text-[#111111]">Semantic Context</h2>
+            <p className="mt-0.5 text-[12px] text-[#6B6B67]">Connections &amp; related content</p>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <InsightsPanel
+              semanticContext={semanticContext}
+              loading={loadingContext}
+              query={query}
+              onConceptClick={handleConceptClick}
+              onSectionClick={handleSelectRelatedSection}
+            />
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}
