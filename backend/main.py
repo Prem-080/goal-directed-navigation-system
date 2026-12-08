@@ -337,13 +337,24 @@ def assistant(input: AssistantRequest):
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {"maxOutputTokens": 350, "temperature": 0.2, "thinkingConfig": {"thinkingLevel": "minimal"}},
     }
-    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent"
-    try:
+    def generate(model, thinking_level):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        payload["generationConfig"]["thinkingConfig"]["thinkingLevel"] = thinking_level
         request = URLRequest(url, data=dumps(payload).encode(), headers={
             "Content-Type": "application/json", "x-goog-api-key": key,
         })
-        with urlopen(request, timeout=15) as response:
-            result = loads(response.read(200_000))
+        with urlopen(request, timeout=12) as response:
+            return loads(response.read(200_000))
+
+    try:
+        try:
+            result = generate("gemini-3.1-flash-lite", "minimal")
+        except HTTPError as error:
+            if error.code not in (404, 429, 500, 502, 503, 504):
+                raise
+            logging.getLogger("uvicorn.error").info("Trying Gemini Flash after Flash-Lite returned %s", error.code)
+            payload["generationConfig"]["maxOutputTokens"] = 700
+            result = generate("gemini-3.5-flash", "low")
         parts = result["candidates"][0]["content"]["parts"]
         answer = " ".join(part["text"] for part in parts if part.get("text") and not part.get("thought")).strip()
         if not answer:
