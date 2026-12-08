@@ -1,3 +1,4 @@
+import { DocxReader } from "../components/DocxReader"
 import { SourceReader } from "../components/SourceReader"
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams, useLocation, useNavigate } from 'react-router-dom'
@@ -296,7 +297,7 @@ export function ViewerPage() {
       setResults(response.results)
       setPath(response.navigationPath)
       setRoutes(response.navigationRoutes || [])
-      if (response.results[0] && mode !== 'hybrid') goTo(response.results[0].id)
+      if (response.results[0] && (mode !== 'hybrid' || !goal.trim())) goTo(response.results[0].id)
     } catch (error) {
       setSearchError(error instanceof Error ? error.message : 'Search failed.')
     } finally {
@@ -313,6 +314,7 @@ export function ViewerPage() {
   if (loading) return <div className="flex justify-center py-24"><LoadingSpinner size="lg" label="Opening source..." /></div>
   if (error || !outline || !documentId) return <ErrorState message={error || 'Source not found'} onRetry={loadOutline} />
 
+  const isDocx = outline.sourceType === 'document' && /\.docx$/i.test(outline.title)
   const isPdf = outline.sourceType === 'pdf'
   const isUploadedDocument = outline.sourceType === 'document'
   const page = activeResult?.sourceLocation?.match(/Page\s+(\d+)/i)?.[1]
@@ -410,7 +412,7 @@ export function ViewerPage() {
         <main className="relative min-w-0 flex-1 bg-white">
           <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-6 backdrop-blur-md">
             <div className="min-w-0 flex items-center gap-3">
-              <span className="text-[13px] font-medium text-[#6B6B67]">{isPdf ? 'PDF Viewer' : isUploadedDocument ? 'Document Viewer' : 'Website Viewer'}</span>
+              <span className="text-[13px] font-medium text-[#6B6B67]">{isPdf ? 'PDF Viewer' : isDocx ? 'Word Document' : isUploadedDocument ? 'Document Viewer' : 'Website Viewer'}</span>
               {activeResult && (
                 <>
                   <div className="h-4 w-px bg-[#EAEAE8]" />
@@ -420,6 +422,7 @@ export function ViewerPage() {
                 </>
               )}
             </div>
+            {isDocx && <a href={'/api/docx/' + documentId} download={outline.title} className="text-sm underline">Download original</a>}
             {!isPdf && !isUploadedDocument && (
               <a
                 href={outline.url}
@@ -439,6 +442,7 @@ export function ViewerPage() {
           </div>}
           {isPdf ? <iframe key={sourceUrl} title={outline.title} src={sourceUrl}
             className="h-full w-full border-0 pt-14 bg-white" /> :
+            isDocx ? <DocxReader key={documentId} documentId={documentId} title={outline.title} passage={activeResult} /> :
             <SourceReader key={documentId} documentId={documentId} title={outline.title}
               locator={activeResult?.sourceLocation} />}
         </main>
