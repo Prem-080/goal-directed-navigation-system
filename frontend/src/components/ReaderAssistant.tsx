@@ -17,7 +17,7 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
   const [model, setModel] = useState<{api: BrowserModel; engine: Engine}>()
   const [progress, setProgress] = useState<number>()
   const [overview, setOverview] = useState('')
-  const [answer, setAnswer] = useState('')
+  const [exchanges, setExchanges] = useState<{question: string; answer: string}[]>([])
   const [question, setQuestion] = useState('')
   const [modelError, setModelError] = useState('')
   const [error, setError] = useState('')
@@ -48,7 +48,7 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
     setOpen(true)
     setTab('overview')
     setQuestion('')
-    setAnswer('')
+    setExchanges([])
     setAsking(false)
     setOverview('')
     setError('')
@@ -97,8 +97,8 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
 
   useEffect(() => {
     const panel = transcript.current
-    if (answer && panel && tab === 'overview') panel.scrollTop = panel.scrollHeight
-  }, [answer, tab, open])
+    if (exchanges.length && panel && tab === 'overview') panel.scrollTop = panel.scrollHeight
+  }, [exchanges, tab, open])
 
   return <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex flex-col items-end gap-3 px-4 sm:left-auto sm:right-4">
     {open && <section aria-label="AI Assistant" className="pointer-events-auto flex h-[min(33rem,72dvh)] w-full flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl sm:w-[26rem] sm:max-w-[calc(100vw-3rem)] sm:resize">
@@ -130,26 +130,34 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
             {passages.map(result => <button type="button" key={result.id} onClick={() => onJump(result.id)}
               className="rounded-full bg-indigo-50 px-3 py-1 text-sm text-indigo-800">[{result.id}] {result.sourceLocation || 'Passage'}</button>)}
           </div>}
-          {answer && <p className="whitespace-pre-wrap border-t pt-3 text-sm">{answer}</p>}
+          {exchanges.length > 0 && <ol aria-label="Follow-up conversation" className="space-y-4 border-t border-neutral-200 pt-4">
+            {exchanges.map((exchange, index) => <li key={index} className="space-y-2 text-sm">
+              <p className="ml-auto w-fit max-w-full whitespace-pre-wrap break-words rounded-xl bg-indigo-50 px-3 py-2 font-medium">{exchange.question}</p>
+              <p className="whitespace-pre-wrap break-words leading-6">{exchange.answer}</p>
+            </li>)}
+          </ol>}
         </>}
       </div>
           {tab === 'overview' && (model || overview) && search && !!passages.length && <form className="flex shrink-0 gap-2 border-t border-neutral-200 bg-white p-3" onSubmit={async event => {
             event.preventDefault()
-            if (asking || busy || !question.trim()) return
+            const submittedQuestion = question.trim()
+            if (asking || busy || !submittedQuestion) return
             setAsking(true)
             setError('')
-            setAnswer('')
             try {
               let text: string
               try {
-                text = await hosted(search, question.trim())
+                text = await hosted(search, submittedQuestion)
               } catch (error) {
                 if (latestSearch.current !== search) return
                 setNotice(error instanceof Error ? error.message : 'Gemini is temporarily unavailable.')
                 if (!model) return
-                text = await model.api.generateAnswer(model.engine, search.query, search.results, question.trim())
+                text = await model.api.generateAnswer(model.engine, search.query, search.results, submittedQuestion)
               }
-              if (latestSearch.current === search) setAnswer(text)
+              if (latestSearch.current === search) {
+                setExchanges(previous => [...previous, {question: submittedQuestion, answer: text}])
+                setQuestion(current => current.trim() === submittedQuestion ? '' : current)
+              }
             } catch {
               if (latestSearch.current === search) setError('The model could not answer the follow-up.')
             } finally {
