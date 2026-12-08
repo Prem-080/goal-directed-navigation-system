@@ -312,6 +312,8 @@ class AssistantRequest(BaseModel):
 @app.post("/api/assistant")
 def assistant(input: AssistantRequest):
     from json import dumps, loads
+    import logging
+    from urllib.error import HTTPError
     from urllib.request import Request as URLRequest, urlopen
 
     doc = load_document(input.documentId)
@@ -350,11 +352,23 @@ def assistant(input: AssistantRequest):
         answer = result["choices"][0]["message"]["content"] if token and hosted_model else result["response"]
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError("Empty response")
-    except (OSError, ValueError, KeyError, IndexError, TypeError):
-        message = "The answer model is temporarily unavailable. Search results remain usable."
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
+        status = error.code if isinstance(error, HTTPError) else None
+        logging.getLogger("uvicorn.error").warning(
+            "Answer model request failed: provider=%s status=%s error=%s",
+            "huggingface" if token and hosted_model else "ollama", status, type(error).__name__,
+        )
+        notices = {
+            401: "The inference provider rejected the configured token.",
+            402: "The inference provider reports insufficient credits.",
+            403: "The inference provider denied access. Check the token permission and provider settings.",
+            404: "The configured model is unavailable through the inference provider.",
+            429: "The inference provider is rate limiting requests.",
+        }
+        message = notices.get(status, "The answer model is temporarily unavailable.")
         if input.question:
-            raise HTTPException(503, message)
-        return {**fallback, "notice": message}
+            raise HTTPException(503, message) from error
+        return {**fallback, "notice": message + " Search results remain usable."}
     return {"text": answer.strip(), "sources": sources, "generated": True}
 
 
