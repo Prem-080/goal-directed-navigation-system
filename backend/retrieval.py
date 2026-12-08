@@ -122,3 +122,30 @@ def path_steps(network, rows, start, finish):
         output.append({"nodeId": rows[node]["id"], "title": rows[node]["title"],
                        "breadcrumb": [rows[node]["sourceLocation"]], "reason": reason})
     return output
+
+
+def numbered_results(rows, query):
+    """Resolve explicit question references before ranking by meaning."""
+    match = re.fullmatch(
+        r"\s*(?:(?:question|que|q)\.?\s*(?:no\.?\s*)?[:#]?\s*)(\d+)"
+        r"\s*(?:\(?([a-z])\)?)?\s*[?.]?\s*", query, re.I,
+    )
+    if not match:
+        return None
+    number, subpart = match.groups()
+    results = []
+    for index, row in enumerate(rows):
+        content = row["content"]
+        cell, separator, rest = content.partition("|")
+        table_label = re.fullmatch(r"\s*0*" + number + r"\s*[.)]?\s*", cell)
+        label = re.match(r"^\s*(?:(?:question|q)\.?\s*)?0*" + number + r"(?:\s*[.) :]|\s*\()", content, re.I)
+        if separator and table_label:
+            text = rest.strip()
+        elif label and not separator:
+            text = content[label.end():].lstrip(" .):(")
+        else:
+            continue
+        if subpart and not re.match(r"\(?" + subpart + r"\s*[).:]", text, re.I):
+            continue
+        results.append((index, 1., 0., 1.))
+    return results
