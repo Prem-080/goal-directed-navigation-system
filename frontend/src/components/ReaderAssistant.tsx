@@ -6,7 +6,7 @@ type Search = {query: string; results: SearchResult[]}
 type BrowserModel = typeof import('./browserAnswers')
 type Engine = Awaited<ReturnType<BrowserModel['loadAnswerModel']>>
 
-export function ReaderAssistant({search, onJump, explore}: {
+export function ReaderAssistant({documentId, search, onJump, explore}: {
   documentId: string
   search: Search | null
   onJump: (id: string) => void
@@ -21,6 +21,7 @@ export function ReaderAssistant({search, onJump, explore}: {
   const [question, setQuestion] = useState('')
   const [modelError, setModelError] = useState('')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
   const latestSearch = useRef(search)
@@ -52,17 +53,46 @@ export function ReaderAssistant({search, onJump, explore}: {
     setError('')
   }, [search])
 
+  async function hosted(current: Search, followUp?: string, signal?: AbortSignal) {
+    const response = await fetch('/api/assistant', {
+      method: 'POST', signal, headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({documentId, query: current.query, question: followUp,
+        passageIds: current.results.slice(0, 4).map(result => result.id)}),
+    })
+    if (!response.ok) throw Error('Gemini is temporarily unavailable.')
+    const data = await response.json()
+    if (!data.generated || !data.text) throw Error(data.notice || 'Gemini is temporarily unavailable.')
+    return data.text as string
+  }
+
   useEffect(() => {
     setBusy(false)
-    if (!model || !search?.results.length) return
-    let current = true
+    setNotice('')
+    if (!search?.results.length) return
+    const controller = new AbortController()
     setBusy(true)
-    model.api.generateAnswer(model.engine, search.query, search.results)
-      .then(text => { if (current) setOverview(text) })
-      .catch(() => { if (current) setError('The model could not generate this overview.') })
-      .finally(() => { if (current) setBusy(false) })
-    return () => { current = false }
-  }, [model, search])
+    async function overviewFor(current: Search) {
+      try {
+        const text = await hosted(current, undefined, controller.signal)
+        if (!controller.signal.aborted) setOverview(text)
+      } catch (error) {
+        if (controller.signal.aborted) return
+        setNotice(error instanceof Error ? error.message : 'Gemini is temporarily unavailable.')
+        if (model) {
+          try {
+            const text = await model.api.generateAnswer(model.engine, current.query, current.results)
+            if (!controller.signal.aborted) setOverview(text)
+          } catch {
+            if (!controller.signal.aborted) setError('The on-device model could not generate this overview.')
+          }
+        }
+      } finally {
+        if (!controller.signal.aborted) setBusy(false)
+      }
+    }
+    void overviewFor(search)
+    return () => controller.abort()
+  }, [documentId, model, search])
 
   return <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex flex-col items-end gap-3 px-4 sm:left-auto sm:right-4">
     {open && <section aria-label="AI Assistant" className="pointer-events-auto flex h-[min(33rem,72dvh)] w-full flex-col overflow-auto rounded-2xl border border-neutral-200 bg-white shadow-2xl sm:w-[26rem] sm:max-w-[calc(100vw-3rem)] sm:resize">
@@ -80,9 +110,10 @@ export function ReaderAssistant({search, onJump, explore}: {
           {!search && <p>Search this document to open an overview.</p>}
           {search && <p className="text-sm font-semibold">Results for “{search.query}”</p>}
           {search && !passages.length && <p>No relevant passages found.</p>}
-          {!model && <div className="rounded-lg bg-indigo-50 p-3 text-sm">
+          {notice && !model && <div className="rounded-lg bg-indigo-50 p-3 text-sm">
+            <p className="font-semibold">{notice}</p>
             <p>Download Qwen once to generate summaries and follow-ups on this device.</p>
-            {progress === undefined ? <button type="button" onClick={() => void enable()} className="mt-2 rounded bg-indigo-700 px-3 py-2 text-white">Enable on-device AI</button> :
+            {progress === undefined ? <button type="button" onClick={() => void enable()} className="mt-2 rounded bg-indigo-700 px-3 py-2 text-white">Download on-device model</button> :
               <p role="status" className="mt-2">Preparing model · {progress}%</p>}
           </div>}
           {(modelError || error) && <p role="alert" className="text-sm text-red-700">{modelError || error}</p>}
@@ -93,14 +124,22 @@ export function ReaderAssistant({search, onJump, explore}: {
             {passages.map(result => <button type="button" key={result.id} onClick={() => onJump(result.id)}
               className="rounded-full bg-indigo-50 px-3 py-1 text-sm text-indigo-800">[{result.id}] {result.sourceLocation || 'Passage'}</button>)}
           </div>}
-          {model && search && !!passages.length && <form className="flex gap-2" onSubmit={async event => {
+          {(model || overview) && search && !!passages.length && <form className="flex gap-2" onSubmit={async event => {
             event.preventDefault()
             if (asking || busy || !question.trim()) return
             setAsking(true)
             setError('')
             setAnswer('')
             try {
-              const text = await model.api.generateAnswer(model.engine, search.query, search.results, question.trim())
+              let text: string
+              try {
+                text = await hosted(search, question.trim())
+              } catch (error) {
+                if (latestSearch.current !== search) return
+                setNotice(error instanceof Error ? error.message : 'Gemini is temporarily unavailable.')
+                if (!model) return
+                text = await model.api.generateAnswer(model.engine, search.query, search.results, question.trim())
+              }
               if (latestSearch.current === search) setAnswer(text)
             } catch {
               if (latestSearch.current === search) setError('The model could not answer the follow-up.')
