@@ -25,13 +25,13 @@ def extract(name, data):
                 else:
                     blocks.append((heading, item.text, f"Block {number}"))
             else:
-                for row in item.rows:
-                    blocks.append((heading, " | ".join(cell.text for cell in row.cells), f"Table {number}"))
+                for index, row in enumerate(item.rows, 1):
+                    blocks.append((heading, " | ".join(cell.text for cell in row.cells), f"Table {number}, row {index}"))
     else:
         source = data.decode("utf-8-sig")
         if suffix in {".html", ".htm"}:
             soup = BeautifulSoup(source, "html.parser")
-            for node in soup.select("script,style,nav,footer,iframe,noscript"):
+            for node in soup.select("head,script,style,nav,footer,iframe,noscript,object,embed,svg,math,template"):
                 node.decompose()
             heading = "Opening"
             blocks = []
@@ -67,3 +67,69 @@ def extract(name, data):
     if not passages:
         raise ValueError("No readable text was found. Scanned PDFs require OCR.")
     return passages
+
+
+def source_preview(name, data):
+    """Render the continuous source with anchors that match the index locators."""
+    from html import escape
+
+    suffix = Path(name).suffix.lower()
+    if suffix == ".docx":
+        def paragraph(item):
+            content = []
+            for run in item.runs:
+                text = escape(run.text).replace("\n", "<br>")
+                for enabled, tag in ((run.bold, "strong"), (run.italic, "em"), (run.underline, "u")):
+                    if enabled:
+                        text = f"<{tag}>{text}</{tag}>"
+                content.append(text)
+            style = item.style.name if item.style else ""
+            heading = re.fullmatch(r"Heading ([1-6])", style)
+            tag = f"h{heading[1]}" if heading else "h1" if style == "Title" else "p"
+            return tag, "".join(content) or "&nbsp;"
+
+        output = []
+        for number, item in enumerate(Document(io.BytesIO(data)).iter_inner_content(), 1):
+            if hasattr(item, "paragraph_format"):
+                tag, content = paragraph(item)
+                output.append(f'<{tag} data-source="Block {number}">{content}</{tag}>')
+            else:
+                rows = []
+                for index, row in enumerate(item.rows, 1):
+                    cells = []
+                    visited = set()
+                    for cell in row.cells:
+                        if cell._tc in visited:
+                            continue
+                        visited.add(cell._tc)
+                        span = cell._tc.grid_span
+                        text = "".join(f"<{tag}>{value}</{tag}>" for tag, value in map(paragraph, cell.paragraphs))
+                        cells.append(f'<td colspan="{span}">{text}</td>')
+                    rows.append(f'<tr data-source="Table {number}, row {index}">{"".join(cells)}</tr>')
+                output.append(f'<table data-source="Table {number}">{"".join(rows)}</table>')
+        return "".join(output)
+
+    source = data.decode("utf-8-sig")
+    if suffix in {".html", ".htm"}:
+        soup = BeautifulSoup(source, "html.parser")
+        for node in soup.select("head,script,style,nav,footer,iframe,noscript,object,embed,svg,math,template"):
+            node.decompose()
+        allowed = set("main article section header div h1 h2 h3 h4 h5 h6 p ul ol li pre code table thead tbody tfoot tr td th caption blockquote strong em b i u br hr details summary figure figcaption span".split())
+        for node in list(soup.find_all(True)):
+            spans = {key: node[key] for key in ("rowspan", "colspan") if str(node.get(key, "")).isdigit()} if node.name in {"td", "th"} else {}
+            node.attrs = spans
+            if node.name not in allowed:
+                node.unwrap()
+        for i, node in enumerate(soup.select("h1,h2,h3,h4,h5,h6,p,li,pre,td,blockquote"), 1):
+            node["data-source"] = f"HTML block {i}"
+        return f'<main data-source="HTML body">{soup}</main>'
+
+    output = []
+    for index, part in enumerate(re.split(r"\n\s*\n|\n(?=#{1,6} )", source), 1):
+        match = re.match(r"^(#{1,6}) (.+?)(?:\n|$)", part)
+        if match:
+            level = len(match[1])
+            output.append(f"<h{level}>{escape(match[2])}</h{level}>")
+            part = part[match.end():]
+        output.append(f'<p data-source="Block {index}">{escape(part).replace(chr(10), "<br>")}</p>')
+    return "".join(output)
