@@ -15,6 +15,6 @@ COPY --from=frontend /build/dist frontend/dist/
 COPY run.py ./
 COPY assets/ assets/
 COPY dist/models/ dist/models/
-RUN python run.py --prepare-only
+RUN python -c "from run import restore; restore()"
 EXPOSE 10000
 CMD ["sh", "-c", "uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-10000}"]
