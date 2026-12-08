@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SearchResult } from '../types'
 
-type Overview = {text: string | null; generated: boolean; sources: {id: string; location: string | null; text: string}[]}
+type Overview = {text: string | null; generated: boolean; notice?: string; sources: {id: string; location: string | null; text: string}[]}
 type Search = {query: string; results: SearchResult[]}
 
 export function ReaderAssistant({documentId, search, onJump, explore}: {
@@ -79,7 +79,7 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
             {overview.generated ? <p className="whitespace-pre-wrap text-sm leading-6">{overview.text}</p> :
               <><p className="text-sm font-medium">Source excerpts</p>
                 {overview.sources.slice(0, 3).map(source => <p key={source.id} className="line-clamp-3 border-l-2 border-indigo-200 pl-3 text-sm">{source.text}</p>)}
-                <p className="text-sm text-neutral-600">Generated overviews and follow-ups require a configured answer model.</p></>}
+                <p className="text-sm text-neutral-600">{overview.notice || "Generated overviews and follow-ups require a configured answer model."}</p></>}
             {citations(overview)}
             {overview.generated && <form className="flex gap-2" onSubmit={async event => {
               event.preventDefault()
