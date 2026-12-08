@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { SourceReader } from "../components/SourceReader"
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams, useLocation, useNavigate } from 'react-router-dom'
 import { Badge } from '../components/Badge'
 import { LoadingSpinner } from '../components/LoadingSpinner'
@@ -7,7 +8,7 @@ import { Button } from '../components/Button'
 import { Input } from '../components/Input'
 import { api } from '../api/client'
 import { cn } from '../utils'
-import type { DocumentOutline, SearchResult, NavigationStep, SemanticContextResponse, SemanticRelatedSection } from '../types'
+import type { DocumentOutline, SearchResult, NavigationRoute, NavigationStep, SemanticContextResponse, SemanticRelatedSection } from '../types'
 
 interface LocationState { outline?: DocumentOutline; query?: string }
 
@@ -240,9 +241,11 @@ export function ViewerPage() {
   const [semanticContext, setSemanticContext] = useState<SemanticContextResponse | null>(null)
   const [loadingContext, setLoadingContext] = useState(false)
 
-  const activePassage = useRef<HTMLElement>(null)
   const [searchError, setSearchError] = useState('')
+  const [goal, setGoal] = useState('')
   const [path, setPath] = useState<NavigationStep[]>([])
+  const [routes, setRoutes] = useState<NavigationRoute[]>([])
+  const [routeIndex, setRouteIndex] = useState(0)
   const [mode, setMode] = useState('hybrid')
 
   const loadOutline = useCallback(async () => {
@@ -265,9 +268,6 @@ export function ViewerPage() {
       contextAfter: outline.nodes[index + 1]?.content ?? null,
     })
   }, [outline, nodeId])
-  useEffect(() => {
-    activePassage.current?.scrollIntoView({block: 'nearest'})
-  }, [activeResult?.id])
   function goTo(id: string) {
     navigate('/viewer/' + documentId + '/' + id, {state: {outline, query}})
   }
@@ -285,14 +285,17 @@ export function ViewerPage() {
   }, [documentId, activeResult])
 
   const search = async (text = query) => {
-    if (!documentId || !text.trim()) return
+    if (!documentId || !text.trim() && (!goal.trim() || mode !== 'hybrid')) return
     setSearching(true)
     setSearchError('')
     setPath([])
+    setRoutes([])
+    setRouteIndex(0)
     try {
-      const response = await api.search(documentId, text.trim(), 10, undefined, activeResult?.id, mode)
+      const response = await api.search(documentId, text.trim() || goal.trim(), 10, goal.trim() || undefined, activeResult?.id, mode)
       setResults(response.results)
       setPath(response.navigationPath)
+      setRoutes(response.navigationRoutes || [])
       if (response.results[0] && mode !== 'hybrid') goTo(response.results[0].id)
     } catch (error) {
       setSearchError(error instanceof Error ? error.message : 'Search failed.')
@@ -341,7 +344,7 @@ export function ViewerPage() {
                   className="bg-white border-[#EAEAE8] focus:border-primary-500 focus:ring-primary-500 rounded-lg text-sm"
                 />
               </div>
-              <Button size="sm" onClick={() => void search()} loading={searching} disabled={!query.trim()} className="bg-primary-600 hover:bg-primary-700 text-white rounded-lg px-4">
+              <Button size="sm" onClick={() => void search()} loading={searching} disabled={!query.trim() && (mode !== 'hybrid' || !goal.trim())} className="bg-primary-600 hover:bg-primary-700 text-white rounded-lg px-4">
                 Search
               </Button>
             </div>
@@ -350,10 +353,23 @@ export function ViewerPage() {
             </p>
           </div>
 
-          {path.length > 0 && <details className="mx-5 mb-2 rounded border p-2 text-sm">
+          {mode === 'hybrid' && <label className="mx-5 my-2 block text-sm font-medium">
+            Reading goal
+            <Input value={goal} onChange={event => setGoal(event.target.value)} placeholder="Where do you want to get to?" />
+          </label>}
+          {path.length > 0 && <details open className="mx-5 mb-2 rounded border p-2 text-sm">
             <summary className="cursor-pointer font-semibold">Reading path · {path.length} passages</summary>
-            <ol className="list-decimal pl-5">
-              {path.map(step => <li key={step.nodeId}><button className="text-left underline" onClick={() => goTo(step.nodeId)}>{step.title}</button> <span>{step.reason}</span></li>)}
+            {routes.length > 1 && <label className="my-2 block">Destination
+              <select className="w-full rounded border p-1" value={routeIndex} onChange={event => {
+                const index = Number(event.target.value)
+                setRouteIndex(index)
+                setPath(routes[index].steps)
+              }}>
+                {routes.map((route, index) => <option key={route.targetId} value={index}>{route.targetTitle} · {route.sourceLocation}</option>)}
+              </select>
+            </label>}
+            <ol className="list-decimal pl-5 max-h-40 overflow-auto">
+              {path.map(step => <li key={step.nodeId} className={step.nodeId === activeResult?.id ? 'font-semibold text-primary-700' : ''}><button className="text-left underline" onClick={() => goTo(step.nodeId)}>{step.title}</button> <span>{step.reason}</span></li>)}
             </ol>
           </details>}
           {searchError && <p role="alert" className="px-5 text-sm text-red-700">{searchError}</p>}
@@ -394,7 +410,7 @@ export function ViewerPage() {
         <main className="relative min-w-0 flex-1 bg-white">
           <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-6 backdrop-blur-md">
             <div className="min-w-0 flex items-center gap-3">
-              <span className="text-[13px] font-medium text-[#6B6B67]">{isPdf ? 'PDF Viewer' : 'Website Viewer'}</span>
+              <span className="text-[13px] font-medium text-[#6B6B67]">{isPdf ? 'PDF Viewer' : isUploadedDocument ? 'Document Viewer' : 'Website Viewer'}</span>
               {activeResult && (
                 <>
                   <div className="h-4 w-px bg-[#EAEAE8]" />
@@ -423,16 +439,8 @@ export function ViewerPage() {
           </div>}
           {isPdf ? <iframe key={sourceUrl} title={outline.title} src={sourceUrl}
             className="h-full w-full border-0 pt-14 bg-white" /> :
-            <div className="h-full overflow-auto bg-white px-5 pt-16 lg:px-10">
-              {outline.nodes.map(section => (
-                <section key={section.id} ref={section.id === activeResult?.id ? activePassage : undefined}
-                  className={cn('my-4 rounded-lg p-4', section.id === activeResult?.id && 'border-l-4 border-primary-600 bg-primary-50')}>
-                  <button className="text-lg font-semibold text-left" onClick={() => goTo(section.id)}>{section.title}</button>
-                  <p className="text-xs text-neutral-500">{section.sourceLocation}</p>
-                  <p className="mt-2 leading-relaxed"><HighlightedText text={section.content} query={section.id === activeResult?.id ? query : ''} /></p>
-                </section>
-              ))}
-            </div>}
+            <SourceReader key={documentId} documentId={documentId} title={outline.title}
+              locator={activeResult?.sourceLocation} />}
         </main>
 
         {/* ── Right: semantic context panel ── */}
