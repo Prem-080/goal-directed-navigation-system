@@ -17,7 +17,7 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
   const [model, setModel] = useState<{api: BrowserModel; engine: Engine}>()
   const [progress, setProgress] = useState<number>()
   const [overview, setOverview] = useState('')
-  const [exchanges, setExchanges] = useState<{question: string; answer: string}[]>([])
+  const [exchanges, setExchanges] = useState<{question: string; answer?: string; failed?: boolean}[]>([])
   const [question, setQuestion] = useState('')
   const [modelError, setModelError] = useState('')
   const [error, setError] = useState('')
@@ -133,7 +133,8 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
           {exchanges.length > 0 && <ol aria-label="Follow-up conversation" className="space-y-4 border-t border-neutral-200 pt-4">
             {exchanges.map((exchange, index) => <li key={index} className="space-y-2 text-sm">
               <p className="ml-auto w-fit max-w-full whitespace-pre-wrap break-words rounded-xl bg-indigo-50 px-3 py-2 font-medium">{exchange.question}</p>
-              <p className="whitespace-pre-wrap break-words leading-6">{exchange.answer}</p>
+              {exchange.answer ? <p className="whitespace-pre-wrap break-words leading-6">{exchange.answer}</p> :
+                <p role="status" className="text-neutral-600">{exchange.failed ? 'No reply generated.' : 'Preparing reply…'}</p>}
             </li>)}
           </ol>}
         </>}
@@ -144,6 +145,14 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
             if (asking || busy || !submittedQuestion) return
             setAsking(true)
             setError('')
+            setQuestion('')
+            const index = exchanges.length
+            setExchanges(previous => [...previous, {question: submittedQuestion}])
+            const finish = (answer?: string) => {
+              if (latestSearch.current !== search) return
+              setExchanges(previous => previous.map((exchange, position) =>
+                position === index ? {...exchange, answer, failed: !answer} : exchange))
+            }
             try {
               let text: string
               try {
@@ -151,14 +160,15 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
               } catch (error) {
                 if (latestSearch.current !== search) return
                 setNotice(error instanceof Error ? error.message : 'Gemini is temporarily unavailable.')
-                if (!model) return
+                if (!model) {
+                  finish()
+                  return
+                }
                 text = await model.api.generateAnswer(model.engine, search.query, search.results, submittedQuestion)
               }
-              if (latestSearch.current === search) {
-                setExchanges(previous => [...previous, {question: submittedQuestion, answer: text}])
-                setQuestion(current => current.trim() === submittedQuestion ? '' : current)
-              }
+              finish(text)
             } catch {
+              finish()
               if (latestSearch.current === search) setError('The model could not answer the follow-up.')
             } finally {
               if (latestSearch.current === search) setAsking(false)
