@@ -234,6 +234,7 @@ export function ViewerPage() {
   const navigate = useNavigate()
   const state = useLocation().state as LocationState | null
   const [outline, setOutline] = useState<DocumentOutline | undefined>(state?.outline)
+  const [mobilePane, setMobilePane] = useState<'source' | 'search'>('source')
   const [query, setQuery] = useState(state?.query || '')
   const [assistantSearch, setAssistantSearch] = useState<{query: string; results: SearchResult[]} | null>(state?.results && state.query ? {query: state.query, results: state.results} : null)
   const [results, setResults] = useState<SearchResult[]>(state?.results || [])
@@ -272,7 +273,8 @@ export function ViewerPage() {
       contextAfter: outline.nodes[index + 1]?.content ?? null,
     })
   }, [outline, nodeId])
-  function goTo(id: string) {
+  function goTo(id: string, showSource = true) {
+    if (showSource) setMobilePane('source')
     navigate('/viewer/' + documentId + '/' + id, {state: {outline, query, returnTo: state?.returnTo}})
   }
 
@@ -301,7 +303,7 @@ export function ViewerPage() {
       setAssistantSearch({query: text.trim() || goal.trim(), results: response.results})
       setPath(response.navigationPath)
       setRoutes(response.navigationRoutes || [])
-      if (response.results[0] && (mode !== 'hybrid' || !goal.trim())) goTo(response.results[0].id)
+      if (response.results[0] && (mode !== 'hybrid' || !goal.trim())) goTo(response.results[0].id, false)
     } catch (error) {
       setSearchError(error instanceof Error ? error.message : 'Search failed.')
     } finally {
@@ -337,7 +339,7 @@ export function ViewerPage() {
   }, [documentId, outline?.sourceType, cachedPdf])
 
   const backLink = (
-    <Link to={state?.returnTo || '/'} className="inline-flex min-h-9 w-fit items-center gap-2 rounded-lg border border-[#EAEAE8] bg-white px-3 text-sm font-medium text-neutral-700 hover:border-primary-300 hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
+    <Link to={state?.returnTo || '/'} className="inline-flex min-h-11 w-fit md:min-h-9 items-center gap-2 rounded-lg border border-[#EAEAE8] bg-white px-3 text-sm font-medium text-neutral-700 hover:border-primary-300 hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="m12 19-7-7 7-7M5 12h14" />
       </svg>
@@ -361,12 +363,25 @@ export function ViewerPage() {
   const sourceUrl = pdfSource + (page ? `#page=${page}` : '')
 
   return (
-    <div className="h-screen h-[100dvh] overflow-hidden bg-neutral-100">
-      <div className="flex h-full min-h-0">
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-neutral-100">
+      <nav aria-label="Reader controls" className="flex shrink-0 items-center gap-2 border-b border-neutral-200 bg-white px-2 py-1 md:hidden">
+        {backLink}
+        <div className="flex min-w-0 flex-1 rounded-lg bg-neutral-100 p-0.5">
+          {(['source', 'search'] as const).map(pane => (
+            <button key={pane} type="button" aria-pressed={mobilePane === pane}
+              onClick={() => setMobilePane(pane)}
+              className={cn('min-h-11 flex-1 rounded-md px-2 text-sm font-medium', mobilePane === pane && 'bg-white text-primary-700 shadow-sm')}>
+              {pane === 'source' ? 'Source' : 'Search'}
+            </button>
+          ))}
+        </div>
+        {isPdf && <a href={sourceUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 shrink-0 items-center px-2 text-sm font-medium text-primary-700">Open PDF</a>}
+      </nav>
+      <div className="flex min-h-0 flex-1">
         {/* ── Left: search + results ── */}
-        <aside className="z-10 flex w-[38%] max-w-[360px] shrink-0 flex-col border-r border-[#EAEAE8] bg-[#F7F7F5]">
+        <aside className={cn("z-10 w-full flex-col overflow-y-auto bg-[#F7F7F5] pb-20 md:flex md:w-[38%] md:max-w-[360px] md:shrink-0 md:border-r md:border-[#EAEAE8] md:pb-0", mobilePane === "search" ? "flex" : "hidden")}>
           <div className="border-b border-[#EAEAE8] p-5">
-            <div className="mb-4">{backLink}</div>
+            <div className="mb-4 hidden md:block">{backLink}</div>
             <div className="mb-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-[15px] font-semibold text-[#111111]">{outline.title}</p>
@@ -429,7 +444,7 @@ export function ViewerPage() {
               </svg>
             </span>
           </label>
-          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+          <div className="p-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
             {results.length === 0 ? (
               <div className="px-4 py-8 text-center">
                 <p className="text-sm leading-6 text-[#6B6B67]">
@@ -458,8 +473,8 @@ export function ViewerPage() {
         </aside>
 
         {/* ── Center: document viewer ── */}
-        <main className="relative min-w-0 flex-1 bg-white">
-          {!isPdf && <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-6 backdrop-blur-md">
+        <main className={cn("relative min-w-0 flex-1 bg-white md:block", mobilePane === "source" ? "block" : "hidden")}>
+          {!isPdf && <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-3 backdrop-blur-md md:px-6">
             <div className="min-w-0 flex items-center gap-3">
               <span className="text-[13px] font-medium text-[#6B6B67]">{isDocx ? 'Word Document' : isUploadedDocument ? 'Document Viewer' : 'Website Viewer'}</span>
               {activeResult && (
@@ -485,7 +500,7 @@ export function ViewerPage() {
             )}
           </div>}
 
-          {isPdf && activeResult && <div className="absolute bottom-4 left-4 right-4 z-10 rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
+          {isPdf && activeResult && <div className="absolute bottom-20 left-3 right-3 md:bottom-4 md:left-4 md:right-4 z-10 rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
             <strong>{activeResult.sourceLocation}</strong>
             <p className="line-clamp-3"><HighlightedText text={activeResult.content} query={query} /></p>
           </div>}
