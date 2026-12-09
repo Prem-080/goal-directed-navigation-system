@@ -14,6 +14,7 @@ import { api } from "../api/client";
 import { cn } from "../utils";
 import type {
   DocumentOutline,
+  DocumentSummary,
   SearchResult,
   NavigationRoute,
   NavigationStep,
@@ -263,8 +264,20 @@ function InsightsPanel({
   );
 }
 
+const readerTools = [
+  { id: "search", name: "Search", description: "Find passages by meaning or keyword", icon: "M21 21l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" },
+  { id: "summary", name: "Summary", description: "Review matches and ask follow-ups", icon: "M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h5" },
+  { id: "contents", name: "Contents", description: "Jump to a section or page", icon: "M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10" },
+  { id: "related", name: "Related", description: "Explore connections between passages", icon: "M7 7h10v10H7zM7 12H3m18 0h-4m-5-5V3m0 18v-4" },
+] as const;
+
 // ─── Main ViewerPage ──────────────────────────────────────────────────────────
 export function ViewerPage() {
+  const { documentId } = useParams();
+  return <ReaderWorkspace key={documentId} />;
+}
+
+function ReaderWorkspace() {
   const { documentId, nodeId } = useParams<{
     documentId: string;
     nodeId: string;
@@ -274,7 +287,16 @@ export function ViewerPage() {
   const [outline, setOutline] = useState<DocumentOutline | undefined>(
     state?.outline,
   );
-  const [mobilePane, setMobilePane] = useState<"source" | "search">("source");
+  const [mobilePane, setMobilePane] = useState<"library" | "source" | "tools">("source");
+  const [tool, setTool] = useState<"tools" | (typeof readerTools)[number]["id"]>("tools");
+  const [library, setLibrary] = useState<DocumentSummary[]>([]);
+  useEffect(() => {
+    let active = true;
+    api.listDocuments().then((documents) => {
+      if (active) setLibrary(documents);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const [query, setQuery] = useState(state?.query || "");
   const [assistantSearch, setAssistantSearch] = useState<{
     query: string;
@@ -321,7 +343,12 @@ export function ViewerPage() {
     if (!outline || !nodeId) return;
     const index = outline.nodes.findIndex((node) => node.id === nodeId);
     const section = outline.nodes[index];
-    if (!section) return;
+    if (!section) {
+      setActiveResult(null);
+      setSemanticContext(null);
+      setLoadingContext(false);
+      return;
+    }
     setActiveResult({
       ...section,
       path: [outline.title, section.title],
@@ -475,8 +502,7 @@ export function ViewerPage() {
     );
 
   const isDocx =
-    outline.sourceType === "document" &&
-    /\.docx$/i.test(outline.originalTitle || outline.title);
+    outline.sourceType === "document" && /\.docx$/i.test(outline.originalTitle || outline.title);
   const isPdf = outline.sourceType === "pdf";
   const isUploadedDocument = outline.sourceType === "document";
   const page = activeResult?.sourceLocation?.match(/Page\s+(\d+)/i)?.[1];
@@ -494,7 +520,7 @@ export function ViewerPage() {
       >
         {backLink}
         <div className="flex min-w-0 flex-1 rounded-lg bg-neutral-100 p-0.5">
-          {(["source", "search"] as const).map((pane) => (
+          {(["library", "source", "tools"] as const).map((pane) => (
             <button
               key={pane}
               type="button"
@@ -505,7 +531,7 @@ export function ViewerPage() {
                 mobilePane === pane && "bg-white text-primary-700 shadow-sm",
               )}
             >
-              {pane === "source" ? "Source" : "Search"}
+              {pane === "library" ? "Library" : pane === "source" ? "Source" : "Tools"}
             </button>
           ))}
         </div>
@@ -514,22 +540,161 @@ export function ViewerPage() {
             href={sourceUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-11 shrink-0 items-center px-2 text-sm font-medium text-primary-700"
+            className="inline-flex min-h-11 shrink-0 items-center px-1 text-xs font-medium text-primary-700"
           >
             Open PDF
           </a>
         )}
       </nav>
       <div className="flex min-h-0 flex-1">
-        {/* ── Left: search + results ── */}
-        <aside
+        <aside aria-label="Document library" className={cn(
+          "w-full shrink-0 flex-col overflow-y-auto border-r border-neutral-200 bg-indigo-50/50 px-4 py-5 lg:flex lg:w-52 xl:w-60",
+          mobilePane === "library" ? "flex md:hidden" : "hidden",
+        )}>
+          <div className="mb-6 hidden lg:block">{backLink}</div>
+          <div className="mb-2 text-lg font-semibold tracking-tight text-indigo-950">Folio</div>
+          <nav aria-label="Workspace" className="grid gap-1 border-b border-indigo-100 pb-4 text-sm font-medium">
+            <Link to="/" className="rounded-lg px-2 py-2 hover:bg-white">Add a source</Link>
+            <Link to="/documents" className="rounded-lg px-2 py-2 hover:bg-white">All Documents</Link>
+            <Link to="/pdfs" className="rounded-lg px-2 py-2 hover:bg-white">Search multiple PDFs</Link>
+          </nav>
+          <h2 className="mb-2 mt-5 px-2 text-xs font-semibold uppercase tracking-wide text-neutral-600">Saved sources</h2>
+          <Link to={`/viewer/${documentId}/overview`} state={{ outline, returnTo: state?.returnTo }}
+            className="block truncate rounded-lg bg-indigo-100 px-2 py-2 text-sm font-medium text-indigo-950"
+            title={outline.title} aria-current="true">{outline.title}</Link>
+          {library.filter((item) => item.id !== documentId).slice(0, 8).map((item) => (
+            <Link key={item.id} to={`/viewer/${item.id}/overview`} state={{ returnTo: state?.returnTo }}
+              className="block truncate rounded-lg px-2 py-2 text-sm text-neutral-700 hover:bg-white"
+              title={item.title}>{item.title}</Link>
+          ))}
+        </aside>
+
+
+
+        {/* ── Center: document viewer ── */}
+        <main
           className={cn(
-            "z-10 w-full flex-col overflow-y-auto bg-[#F7F7F5] pb-20 md:flex md:w-[38%] md:max-w-[360px] md:shrink-0 md:border-r md:border-[#EAEAE8] md:pb-0",
-            mobilePane === "search" ? "flex" : "hidden",
+            "relative min-w-0 flex-1 bg-white md:block md:border-r md:border-neutral-200",
+            mobilePane === "source" ? "block" : "hidden",
           )}
         >
-          <div className="border-b border-[#EAEAE8] p-5">
-            <div className="mb-4 hidden md:block">{backLink}</div>
+          {!isPdf && (
+            <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-3 backdrop-blur-md md:px-6">
+              <div className="min-w-0 flex items-center gap-3">
+                <span className="text-[13px] font-medium text-[#6B6B67]">
+                  {isDocx
+                    ? "Word Document"
+                    : isUploadedDocument
+                      ? "Document Viewer"
+                      : "Website Viewer"}
+                </span>
+                {activeResult && (
+                  <>
+                    <div className="h-4 w-px bg-[#EAEAE8]" />
+                    <span className="text-[13px] font-medium text-primary-600 truncate max-w-[400px]">
+                      Match: {activeResult.title}
+                    </span>
+                  </>
+                )}
+              </div>
+              {isDocx && (
+                <a
+                  href={"/api/docx/" + documentId}
+                  download={outline.originalTitle || outline.title}
+                  className="text-sm underline"
+                >
+                  Download original
+                </a>
+              )}
+              {!isPdf && !isUploadedDocument && (
+                <a
+                  href={outline.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 rounded-lg border border-[#EAEAE8] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111111] shadow-sm hover:border-primary-300 hover:text-primary-600 transition-colors"
+                >
+                  Open Original
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                    <path
+                      d="M2.5 9.5L9.5 2.5M9.5 2.5H4.5M9.5 2.5V7.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </a>
+              )}
+            </div>
+          )}
+
+          {isPdf && activeResult && (
+            <div className="absolute bottom-4 left-4 right-4 z-10 hidden md:block rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
+              <strong>{activeResult.sourceLocation}</strong>
+              <p className="line-clamp-3">
+                <HighlightedText text={activeResult.content} query={query} />
+              </p>
+            </div>
+          )}
+          {isPdf ? (
+            cachedPdf && preloadedPdf?.documentId !== documentId ? (
+              <div className="pt-20 text-center">
+                <LoadingSpinner label="Opening preloaded PDF…" />
+              </div>
+            ) : (
+              <PdfReader key={pdfSource} url={pdfSource} targetPage={Number(page) || 1}
+                targetId={activeResult?.id} />
+            )
+          ) : isDocx ? (
+            <DocxReader
+              key={documentId}
+              documentId={documentId}
+              title={outline.title}
+              passage={activeResult}
+            />
+          ) : (
+            <SourceReader
+              key={documentId}
+              documentId={documentId}
+              title={outline.title}
+              locator={activeResult?.sourceLocation}
+            />
+          )}
+        </main>
+
+        <aside aria-label="Reader tools" className={cn(
+          "min-h-0 w-full shrink-0 flex-col bg-white md:flex md:w-[38%] md:max-w-[420px]",
+          mobilePane === "tools" ? "flex" : "hidden",
+        )}>
+          <header className="shrink-0 border-b border-neutral-200 px-3 pt-3">
+            <div className="flex items-center gap-2">
+              <div className="hidden md:block lg:hidden">{backLink}</div>
+              <p className="truncate text-sm font-semibold" title={outline.title}>{outline.title}</p>
+            </div>
+            <nav aria-label="Study tools" className="mt-2 flex gap-1 overflow-x-auto pb-2">
+              {[{ id: "tools", name: "Tools" } as const, ...readerTools].map((item) => (
+                <button key={item.id} type="button" aria-pressed={tool === item.id} onClick={() => setTool(item.id)}
+                  className={cn("shrink-0 rounded-lg px-2.5 py-2 text-xs font-medium", tool === item.id ? "bg-indigo-100 text-indigo-900" : "text-neutral-600 hover:bg-neutral-100")}>
+                  {item.name}
+                </button>
+              ))}
+            </nav>
+          </header>
+          {tool === "tools" && <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <h2 className="mb-3 text-sm font-semibold">Study tools</h2>
+            <div className="grid grid-cols-2 gap-2">
+              {readerTools.map((item) => (
+                <button key={item.id} type="button" onClick={() => setTool(item.id)}
+                  className="flex min-w-0 flex-col items-start gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-left hover:border-indigo-300 hover:bg-indigo-50">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-8 rounded-lg bg-indigo-100 p-1.5 text-indigo-700" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={item.icon} /></svg>
+                  <span className="text-sm font-semibold">{item.name}</span>
+                  <span className="text-xs leading-relaxed text-neutral-600">{item.description}</span>
+                </button>
+              ))}
+            </div>
+          </div>}
+          {tool === "search" && <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="border-b border-neutral-200 p-4">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-[15px] font-semibold text-[#111111]">
@@ -683,9 +848,14 @@ export function ViewerPage() {
               </div>
             ) : (
               <>
-                <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#6B6B67]">
-                  Semantic matches · {results.length} found
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#6B6B67]">
+                    {results.length} matches
+                  </p>
+                  <button type="button" onClick={() => setTool("summary")} className="rounded-lg px-2 py-2 text-xs font-medium text-indigo-800 hover:bg-indigo-50">
+                    View summary
+                  </button>
+                </div>
                 <div className="space-y-1">
                   {results.map((result) => (
                     <ResultCard
@@ -700,118 +870,26 @@ export function ViewerPage() {
               </>
             )}
           </div>
+          </div>}
+          <ReaderAssistant documentId={documentId} search={assistantSearch} onJump={goTo} visible={tool === "summary"} />
+          {tool === "contents" && <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <h2 className="mb-3 text-sm font-semibold">Document contents</h2>
+            <ol className="space-y-1">
+              {outline.nodes.map((node) => <li key={node.id}>
+                <button type="button" onClick={() => goTo(node.id)} aria-current={nodeId === node.id ? "location" : undefined}
+                  className="block w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-indigo-50 aria-[current=location]:bg-indigo-100">
+                  <span className="block truncate">{node.title}</span>
+                  {node.sourceLocation && <span className="text-xs text-neutral-600">{node.sourceLocation}</span>}
+                </button>
+              </li>)}
+            </ol>
+          </div>}
+          {tool === "related" && <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <InsightsPanel semanticContext={semanticContext} loading={loadingContext} query={query}
+              onConceptClick={(concept) => { setTool("search"); handleConceptClick(concept); }}
+              onSectionClick={handleSelectRelatedSection} />
+          </div>}
         </aside>
-
-        {/* ── Center: document viewer ── */}
-        <main
-          className={cn(
-            "relative min-w-0 flex-1 bg-white md:block",
-            mobilePane === "source" ? "block" : "hidden",
-          )}
-        >
-          {!isPdf && (
-            <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-3 backdrop-blur-md md:px-6">
-              <div className="min-w-0 flex items-center gap-3">
-                <span className="text-[13px] font-medium text-[#6B6B67]">
-                  {isDocx
-                    ? "Word Document"
-                    : isUploadedDocument
-                      ? "Document Viewer"
-                      : "Website Viewer"}
-                </span>
-                {activeResult && (
-                  <>
-                    <div className="h-4 w-px bg-[#EAEAE8]" />
-                    <span className="text-[13px] font-medium text-primary-600 truncate max-w-[400px]">
-                      Match: {activeResult.title}
-                    </span>
-                  </>
-                )}
-              </div>
-              {isDocx && (
-                <a
-                  href={"/api/docx/" + documentId}
-                  download={outline.originalTitle || outline.title}
-                  className="text-sm underline"
-                >
-                  Download original
-                </a>
-              )}
-              {!isPdf && !isUploadedDocument && (
-                <a
-                  href={outline.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-1.5 rounded-lg border border-[#EAEAE8] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111111] shadow-sm hover:border-primary-300 hover:text-primary-600 transition-colors"
-                >
-                  Open Original
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                    <path
-                      d="M2.5 9.5L9.5 2.5M9.5 2.5H4.5M9.5 2.5V7.5"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </a>
-              )}
-            </div>
-          )}
-
-          {isPdf && activeResult && (
-            <div className="absolute bottom-4 left-4 right-4 z-10 hidden md:block rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
-              <strong>{activeResult.sourceLocation}</strong>
-              <p className="line-clamp-3">
-                <HighlightedText text={activeResult.content} query={query} />
-              </p>
-            </div>
-          )}
-          {isPdf ? (
-            cachedPdf && preloadedPdf?.documentId !== documentId ? (
-              <div className="pt-20 text-center">
-                <LoadingSpinner label="Opening preloaded PDF…" />
-              </div>
-            ) : (
-              <PdfReader
-                key={pdfSource}
-                url={pdfSource}
-                targetPage={Number(page) || 1}
-                targetId={activeResult?.id}
-              />
-            )
-          ) : isDocx ? (
-            <DocxReader
-              key={documentId}
-              documentId={documentId}
-              title={outline.title}
-              passage={activeResult}
-            />
-          ) : (
-            <SourceReader
-              key={documentId}
-              documentId={documentId}
-              title={outline.title}
-              locator={activeResult?.sourceLocation}
-            />
-          )}
-        </main>
-
-        <ReaderAssistant
-          key={documentId}
-          documentId={documentId}
-          search={assistantSearch}
-          onJump={goTo}
-          explore={
-            <InsightsPanel
-              semanticContext={semanticContext}
-              loading={loadingContext}
-              query={query}
-              onConceptClick={handleConceptClick}
-              onSectionClick={handleSelectRelatedSection}
-            />
-          }
-        />
       </div>
     </div>
   );
