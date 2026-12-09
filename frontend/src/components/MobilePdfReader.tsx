@@ -1,177 +1,135 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { Button } from "./Button";
 import { LoadingSpinner } from "./LoadingSpinner";
 
-export function PdfReader({
-  url,
-  targetPage,
-  targetId,
-}: {
-  url: string;
-  targetPage: number;
-  targetId?: string;
+const PdfPage = memo(function PdfPage({ pdf, page, width, height, zoom, root, lazy }: {
+  pdf: PDFDocumentProxy; page: number; width: number; height: number; zoom: string;
+  root: HTMLDivElement | null; lazy: boolean;
 }) {
-  const [document, setDocument] = useState<PDFDocumentProxy>();
+  const wrapper = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [near, setNear] = useState(false);
+  const [dimensions, setDimensions] = useState({ width: 612, height: 792 });
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!lazy || !root || !wrapper.current) return;
+    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { root, rootMargin: "650px" });
+    observer.observe(wrapper.current);
+    return () => observer.disconnect();
+  }, [lazy, root]);
+
+  const fitWidth = Math.max(1, width - 16) / dimensions.width;
+  const scale = zoom === "page" ? Math.min(fitWidth, Math.max(1, height - 16) / dimensions.height)
+    : zoom === "width" ? fitWidth : fitWidth * Number(zoom);
+  const enabled = (!lazy || near) && width > 0;
+  useEffect(() => {
+    const element = canvas.current;
+    if (!enabled || !element) return;
+    let active = true;
+    let task: RenderTask | undefined;
+    setFailed(false);
+    void pdf.getPage(page).then(async (source) => {
+      if (!active) return;
+      const original = source.getViewport({ scale: 1 });
+      setDimensions((current) => current.width === original.width && current.height === original.height ? current : { width: original.width, height: original.height });
+      const fitted = source.getViewport({ scale });
+      const density = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(8_000_000 / (fitted.width * fitted.height)));
+      element.width = Math.ceil(fitted.width * density);
+      element.height = Math.ceil(fitted.height * density);
+      task = source.render({ canvas: element, viewport: fitted, transform: [density, 0, 0, density, 0, 0] });
+      await task.promise;
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; task?.cancel(); };
+  }, [enabled, page, pdf, scale]);
+
+  return <div ref={wrapper} data-pdf-page={page} className="mx-auto my-2 shrink-0 bg-white shadow-sm"
+    style={{ width: dimensions.width * scale, height: dimensions.height * scale }}>
+    {failed ? <p role="alert" className="p-3 text-sm">Page {page} could not render.</p> : null}
+    {enabled && <canvas ref={canvas} aria-label={`PDF page ${page}`} className="block size-full" />}
+  </div>;
+});
+
+export function PdfReader({ url, targetPage, targetId }: { url: string; targetPage: number; targetId?: string }) {
+  const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [page, setPage] = useState(targetPage);
+  const [layout, setLayout] = useState("continuous");
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState("width");
-  const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const viewport = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
+  const currentPage = Math.min(Math.max(1, page), pdf?.numPages || Math.max(1, page));
 
   useEffect(() => {
     let active = true;
     let destroy: (() => Promise<void>) | undefined;
-    async function open() {
-      try {
-        const pdf = await import("pdfjs-dist/legacy/build/pdf.mjs");
-        if (!active) return;
-        pdf.GlobalWorkerOptions.workerSrc = workerUrl;
-        const task = pdf.getDocument({
-          url,
-          isEvalSupported: false,
-          useWasm: false,
-        });
-        destroy = () => task.destroy();
-        const source = await task.promise;
-        if (active) setDocument(source);
-      } catch {
-        if (active) setError("Could not load the PDF preview.");
-      }
-    }
-    void open();
-    return () => {
-      active = false;
-      void destroy?.().catch(() => {});
-    };
+    void import("pdfjs-dist/legacy/build/pdf.mjs").then(async (engine) => {
+      if (!active) return;
+      engine.GlobalWorkerOptions.workerSrc = workerUrl;
+      const task = engine.getDocument({ url, isEvalSupported: false, useWasm: false });
+      destroy = () => task.destroy();
+      const source = await task.promise;
+      if (active) setPdf(source);
+    }).catch(() => { if (active) setError("Could not load the PDF preview. Use Open original to view the file."); });
+    return () => { active = false; void destroy?.().catch(() => {}); };
   }, [url]);
 
   useEffect(() => {
-    setPage(targetPage);
-  }, [targetId, targetPage]);
-
-  useEffect(() => {
-    const element = viewport.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      setSize({ width, height });
-    });
-    observer.observe(element);
+    if (!viewport) return;
+    const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
+    observer.observe(viewport);
     return () => observer.disconnect();
-  }, []);
+  }, [viewport]);
 
-  const currentPage = document ? Math.min(page, document.numPages) : page;
-  const { width, height } = size;
+  function jump(next: number) {
+    setPage(next);
+    if (layout === "continuous") viewport?.querySelector(`[data-pdf-page="${next}"]`)?.scrollIntoView({ block: "start", inline: "nearest" });
+    else viewport?.scrollTo(0, 0);
+  }
   useEffect(() => {
-    if (!document || !canvas.current || width < 1 || height < 1) return;
-    let active = true;
-    let task: RenderTask | undefined;
-    const element = canvas.current;
-    viewport.current?.scrollTo(0, 0);
-    setBusy(true);
-    setError("");
-    async function draw() {
-      try {
-        const pdfPage = await document!.getPage(currentPage);
-        if (!active) return;
-        const original = pdfPage.getViewport({ scale: 1 });
-        const scale = Math.min(2, window.devicePixelRatio || 1);
-        const fitWidth = (width - 16) / original.width;
-        const zoomScale =
-          zoom === "page"
-            ? Math.min(fitWidth, (height - 16) / original.height)
-            : zoom === "width"
-              ? fitWidth
-              : fitWidth * Number(zoom);
-        const fitted = pdfPage.getViewport({
-          scale: Math.max(0.01, zoomScale),
-        });
-        element.width = Math.ceil(fitted.width * scale);
-        element.height = Math.ceil(fitted.height * scale);
-        element.style.width = `${fitted.width}px`;
-        element.style.height = `${fitted.height}px`;
-        task = pdfPage.render({
-          canvas: element,
-          viewport: fitted,
-          transform: [scale, 0, 0, scale, 0, 0],
-        });
-        await task.promise;
-        if (active) setBusy(false);
-      } catch {
-        if (active) setError("Could not render this PDF page.");
-      }
-    }
-    void draw();
-    return () => {
-      active = false;
-      task?.cancel();
-    };
-  }, [document, currentPage, width, height, zoom]);
+    if (!pdf || !viewport || !size.width) return;
+    const next = Math.min(pdf.numPages, Math.max(1, targetPage));
+    setPage(next);
+    viewport.querySelector(`[data-pdf-page="${next}"]`)?.scrollIntoView({ block: "start", inline: "nearest" });
+  }, [targetPage, targetId, pdf, viewport, Boolean(size.width)]);
 
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-neutral-100 pb-14 md:pb-0">
-      <div className="flex shrink-0 items-center flex-wrap justify-center gap-2 border-b border-neutral-200 bg-white p-2">
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!document || currentPage <= 1}
-          onClick={() => setPage(currentPage - 1)}
-        >
-          Previous
-        </Button>
-        <span aria-live="polite" className="text-sm">
-          {document ? `${currentPage} / ${document.numPages}` : "PDF"}
-        </span>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!document || currentPage >= document.numPages}
-          onClick={() => setPage(currentPage + 1)}
-        >
-          Next
-        </Button>
-        <select
-          aria-label="PDF zoom"
-          value={zoom}
-          onChange={(event) => setZoom(event.target.value)}
-          className="min-h-9 rounded-lg border border-neutral-200 bg-white px-2 text-sm"
-        >
-          <option value="width">Fit width</option>
-          <option value="page">Fit page</option>
-          <option value="1.25">125% width</option>
-          <option value="1.5">150% width</option>
-        </select>
-        <a
-          href={url + `#page=${currentPage}`}
-          target="_blank"
-          rel="noreferrer"
-          className="hidden rounded-lg px-3 py-2 text-sm font-medium text-primary-700 hover:bg-primary-50 md:inline-block"
-        >
-          Open original
-        </a>
-      </div>
-      <div ref={viewport} className="min-h-0 flex-1 overflow-auto">
-        {error ? (
-          <p role="alert" className="p-4 text-sm text-red-700">
-            {error} Use Open PDF to view the original.
-          </p>
-        ) : (
-          busy && (
-            <div className="flex justify-center p-4">
-              <LoadingSpinner label="Rendering PDF…" />
-            </div>
-          )
-        )}
-        <canvas
-          ref={canvas}
-          aria-label={`PDF page ${currentPage}`}
-          className={`mx-auto my-2 block max-w-none bg-white ${busy || error ? "invisible" : ""}`}
-        />
-      </div>
+  const pages = pdf && (layout === "continuous" ? Array.from({ length: pdf.numPages }, (_, i) => i + 1) : [currentPage]);
+  return <div className="flex h-full min-h-0 flex-col bg-neutral-100">
+    <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-neutral-200 bg-white p-2">
+      <Button size="sm" variant="secondary" disabled={!pdf || currentPage <= 1} onClick={() => jump(currentPage - 1)}>Previous</Button>
+      <span className="text-sm">{pdf ? `${currentPage} / ${pdf.numPages}` : "PDF"}</span>
+      <Button size="sm" variant="secondary" disabled={!pdf || currentPage >= pdf.numPages} onClick={() => jump(currentPage + 1)}>Next</Button>
+      <select aria-label="PDF reading mode" value={layout} onChange={(event) => {
+        const next = event.target.value;
+        setLayout(next);
+        requestAnimationFrame(() => {
+          if (next === "continuous") viewport?.querySelector(`[data-pdf-page="${currentPage}"]`)?.scrollIntoView({ block: "start" });
+          else viewport?.scrollTo(0, 0);
+        });
+      }} className="min-h-9 rounded-lg border border-neutral-200 bg-white px-2 text-sm">
+        <option value="continuous">Continuous</option><option value="single">Single page</option>
+      </select>
+      <select aria-label="PDF zoom" value={zoom} onChange={(event) => setZoom(event.target.value)} className="min-h-9 rounded-lg border border-neutral-200 bg-white px-2 text-sm">
+        <option value="width">Fit width</option><option value="page">Fit page</option><option value="1.25">125% width</option><option value="1.5">150% width</option>
+      </select>
+      <a href={url + `#page=${currentPage}`} target="_blank" rel="noreferrer" className="px-2 py-2 text-sm font-medium text-primary-700">Open original</a>
     </div>
-  );
+    <div ref={setViewport} className="relative min-h-0 flex-1 overflow-auto overscroll-contain" onScroll={(event) => {
+      if (layout !== "continuous") return;
+      const area = event.currentTarget;
+      const children = area.children;
+      let low = 0, high = children.length - 1;
+      while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        if ((children[middle] as HTMLElement).offsetTop + (children[middle] as HTMLElement).offsetHeight <= area.scrollTop + 16) low = middle + 1;
+        else high = middle;
+      }
+      if (children.length) setPage(low + 1);
+    }}>
+      {error ? <p role="alert" className="p-4 text-sm text-red-700">{error}</p>
+        : pages ? pages.map((number) => <PdfPage key={number} pdf={pdf!} page={number} {...size} zoom={zoom} root={viewport} lazy={layout === "continuous"} />)
+        : <div className="flex justify-center p-4"><LoadingSpinner label="Loading PDF…" /></div>}
+    </div>
+  </div>;
 }
