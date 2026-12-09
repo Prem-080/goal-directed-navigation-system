@@ -1,50 +1,35 @@
 """FastAPI service for the React workspace."""
 from contextlib import asynccontextmanager
+from io import BytesIO
+from zipfile import BadZipFile, ZipFile
 from pathlib import Path
 import os
 from secrets import compare_digest
 from uuid import uuid4
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import JSON, LargeBinary, String, create_engine, select, update
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from .storage import Document, open_storage
+from .progress import report, run, start, status
 
 from .ingest import extract, source_preview
 from .retrieval import MODEL_ID, concepts, embeddings, graph, passage_text, path_steps, rank, reading_paths, tokens
 from .web_source import MAX_BYTES, fetch
 
 BASE = Path(__file__).resolve().parent
-DATA = BASE / "data"
 DIST = BASE.parent / "frontend/dist"
-engine = create_engine(os.getenv("DATABASE_URL", f"sqlite:///{DATA / 'folio.db'}"))
-
-
-class Base(DeclarativeBase):
-    pass
-
-
-class Document(Base):
-    __tablename__ = "documents"
-
-    id: Mapped[str] = mapped_column(String, primary_key=True)
-    title: Mapped[str]
-    url: Mapped[str]
-    kind: Mapped[str]
-    passages: Mapped[list] = mapped_column(JSON)
-    concepts: Mapped[list] = mapped_column(JSON)
-    edges: Mapped[list] = mapped_column(JSON)
-    vectors: Mapped[dict | list | None] = mapped_column(JSON(none_as_null=True))
-    original: Mapped[bytes | None] = mapped_column(LargeBinary)
+storage = open_storage()
 
 
 @asynccontextmanager
 async def lifespan(_):
-    DATA.mkdir(exist_ok=True)
-    Base.metadata.create_all(engine)
-    yield
+    storage.start()
+    try:
+        yield
+    finally:
+        storage.close()
 
 
 app = FastAPI(title="Folio API", lifespan=lifespan)
@@ -73,8 +58,8 @@ def node_index(document, node_id):
     return index
 
 
-def require(session, document_id):
-    doc = session.get(Document, document_id)
+def require(document_id, source=False):
+    doc = storage.get(document_id, source)
     if doc is None:
         raise HTTPException(404, "Document not found.")
     return doc
@@ -85,21 +70,38 @@ def outline(doc):
             "totalNodes": len(doc.passages), "sourceType": doc.kind}
 
 
-def ingest(title, data, url=None):
+def ingest(title, data, url=None, progress=None):
+    progress = progress or (lambda percent, stage: None)
+    progress(20, "Extracting text and document structure")
     try:
         rows = extract("source.html" if url else title, data)
+        if len(rows) > 1500:
+            raise ValueError("This document has more than 1,500 passages. Split it into smaller files.")
+        progress(37, "Extracting concepts")
         labels = concepts(rows)
     except (ValueError, RuntimeError, OSError, KeyError) as error:
         raise HTTPException(422, str(error)) from error
     doc_id = uuid4().hex
     pdf = not url and title.lower().endswith(".pdf")
+    progress(48, "Building passage relationships")
     network = graph(rows, labels)
     edges = [{"source": left, "target": right, **props} for left, right, props in network.edges(data=True)]
+    vectors = None
+    progress(55, "Preparing semantic search")
+    try:
+        values = embeddings([passage_text(row) for row in rows], progress=lambda done, total:
+                            progress(55 + int(37 * done / total), f"Indexing passages · {done} of {total}"))
+        vectors = {"version": 2, "values": values}
+    except (OSError, RuntimeError, ImportError, ValueError):
+        # Keyword search and the reader remain available if the model cannot load.
+        import logging
+        logging.getLogger("uvicorn.error").warning("Could not preload embeddings for a document", exc_info=True)
+    progress(94, "Saving document and index")
     doc = Document(id=doc_id, title=title, url=url or (f"/api/source/{doc_id}" if pdf else f"upload://{title}"),
                    kind="web" if url else "pdf" if pdf else "document", passages=rows, concepts=labels,
-                   edges=edges, vectors=None, original=data)
-    with Session(engine, expire_on_commit=False) as session, session.begin():
-        session.add(doc)
+                   edges=edges, vectors=vectors, original=data)
+    storage.insert(doc)
+    progress(100, "Ready to read")
     return {"outline": outline(doc)}
 
 
@@ -109,11 +111,69 @@ def health():
 
 
 @app.post("/api/upload")
-def upload(file: UploadFile = File(...)):
+def upload(background: BackgroundTasks, file: UploadFile = File(...), job: str | None = None, batch: bool = False):
     data = file.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "Maximum upload size is 20 MB.")
-    return ingest(Path(file.filename or "upload.txt").name, data)
+    title = Path(file.filename or "upload.txt").name
+    def operation():
+        report(job, 6, "Reading uploaded file")
+        if batch:
+            return import_archive(title, data, job)
+        return ingest(title, data, progress=lambda value, stage: report(job, value, stage))
+
+    if not job:
+        return operation()
+    start(job)
+    background.add_task(run, job, operation)
+    return {"job": job}
+
+
+def import_archive(title, data, job):
+    if not title.lower().endswith(".zip"):
+        if not title.lower().endswith(".pdf"):
+            raise HTTPException(422, "Select a PDF or a ZIP containing PDFs.")
+        return {"documents": [ingest(title, data, progress=lambda value, stage: report(job, value, stage))],
+                "errors": []}
+    reports, errors = [], []
+    try:
+        with ZipFile(BytesIO(data)) as archive:
+            entries = [item for item in archive.infolist() if not item.is_dir() and
+                       item.filename.lower().endswith(".pdf") and
+                       not item.filename.startswith("__MACOSX/")]
+            if not entries or len(entries) > 12:
+                raise HTTPException(422, "A ZIP must contain between 1 and 12 PDFs.")
+            if sum(item.file_size for item in entries) > 80 * 1024 * 1024:
+                raise HTTPException(413, "PDFs in a ZIP may total at most 80 MB uncompressed.")
+            for index, item in enumerate(entries):
+                name = Path(item.filename.replace(chr(92), "/")).name
+                try:
+                    if item.file_size > MAX_BYTES:
+                        raise ValueError("PDF exceeds 20 MB.")
+                    with archive.open(item) as stream:
+                        data = stream.read(MAX_BYTES + 1)
+                    if len(data) > MAX_BYTES:
+                        raise ValueError("PDF exceeds 20 MB.")
+                    def update_progress(value, stage):
+                        overall = 10 + int(89 * (index + value / 100) / len(entries))
+                        report(job, overall, f"{name} ({index + 1}/{len(entries)}) · {stage}")
+                    reports.append(ingest(name, data, progress=update_progress))
+                except (HTTPException, OSError, ValueError, RuntimeError, BadZipFile, NotImplementedError) as error:
+                    errors.append({"name": name, "message": error.detail if isinstance(error, HTTPException) else str(error)})
+    except BadZipFile as error:
+        raise HTTPException(422, "The file is not a readable ZIP archive.") from error
+    report(job, 100, "Finished processing ZIP")
+    return {"documents": reports, "errors": errors}
+
+
+@app.get("/api/analysis/{job}")
+def analysis_status(job: str):
+    state = status(job)
+    if "ids" not in state:
+        return state
+    documents = [{"outline": outline(require(doc_id))} for doc_id in state["ids"]]
+    result = {"documents": documents, "errors": state["errors"]} if state["batch"] else documents[0]
+    return {"percent": 100, "stage": state["stage"], "result": result}
 
 
 class URLRequest(BaseModel):
@@ -121,93 +181,89 @@ class URLRequest(BaseModel):
 
 
 @app.post("/api/analyze")
-def analyze(input: URLRequest):
-    try:
-        url, data = fetch(input.url.strip())
-    except (ValueError, OSError, LookupError) as error:
-        raise HTTPException(422, str(error)) from error
-    return ingest(url, data, url)
+def analyze(input: URLRequest, background: BackgroundTasks, job: str | None = None):
+    def operation():
+        report(job, 8, "Fetching website")
+        try:
+            url, data = fetch(input.url.strip())
+        except (ValueError, OSError, LookupError) as error:
+            raise HTTPException(422, str(error)) from error
+        return ingest(url, data, url, lambda value, stage: report(job, value, stage))
+
+    if not job:
+        return operation()
+    start(job)
+    background.add_task(run, job, operation)
+    return {"job": job}
 
 
 @app.get("/api/documents")
 def documents():
-    with Session(engine) as session:
-        rows = session.execute(select(Document.id, Document.title, Document.url,
-                                      Document.passages)).all()
-        return [{"id": row.id, "title": row.title, "url": row.url, "totalNodes": len(row.passages)}
-                for row in rows]
-
+    return storage.summaries()
 
 @app.get("/api/outline/{document_id}")
 def get_outline(document_id: str):
-    with Session(engine) as session:
-        return outline(require(session, document_id))
+    return outline(require(document_id))
 
 
 @app.get("/api/source/{document_id}")
 def original(document_id: str):
-    with Session(engine) as session:
-        doc = require(session, document_id)
-        if doc.kind != "pdf" or not doc.original:
-            raise HTTPException(404, "No original PDF is stored.")
-        return Response(doc.original, media_type="application/pdf",
-                        headers={"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"})
+    doc = require(document_id, source=True)
+    if doc.kind != "pdf" or not doc.original:
+        raise HTTPException(404, "No original PDF is stored.")
+    return Response(doc.original, media_type="application/pdf",
+                    headers={"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/api/docx/{document_id}")
 def docx_source(document_id: str):
-    with Session(engine) as session:
-        doc = require(session, document_id)
-        if not doc.original or doc.kind != "document" or not doc.title.lower().endswith(".docx"):
-            raise HTTPException(404, "Re-upload the DOCX to open the original document.")
-        return Response(doc.original, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                        headers={"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"})
+    doc = require(document_id, source=True)
+    if not doc.original or doc.kind != "document" or not doc.title.lower().endswith(".docx"):
+        raise HTTPException(404, "Re-upload the DOCX to open the original document.")
+    return Response(doc.original, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/api/preview/{document_id}")
 def preview(document_id: str):
-    with Session(engine) as session:
-        doc = require(session, document_id)
-        if not doc.original:
-            raise HTTPException(404, "This import has no saved source. Re-import the file or URL to enable the reader.")
-        filename = "source.html" if doc.kind == "web" else doc.title
-        return {"html": source_preview(filename, doc.original)}
+    doc = require(document_id, source=True)
+    if not doc.original:
+        raise HTTPException(404, "This import has no saved source. Re-import the file or URL to enable the reader.")
+    filename = "source.html" if doc.kind == "web" else doc.title
+    return {"html": source_preview(filename, doc.original)}
 
 
 @app.get("/api/section/{document_id}/{node_id}")
 def section(document_id: str, node_id: str):
-    with Session(engine) as session:
-        doc = require(session, document_id)
-        row = doc.passages[node_index(doc, node_id)]
-        return {"section": row, "breadcrumb": [doc.title, row["sourceLocation"]]}
+    doc = require(document_id, source=False)
+    row = doc.passages[node_index(doc, node_id)]
+    return {"section": row, "breadcrumb": [doc.title, row["sourceLocation"]]}
 
 
 @app.get("/api/section/{document_id}/{node_id}/context")
 def context(document_id: str, node_id: str):
-    with Session(engine) as session:
-        doc = require(session, document_id)
-        current = node_index(doc, node_id)
-        related = []
-        for edge in sorted(doc.edges, key=lambda edge: edge["weight"]):
-            if current in (edge["source"], edge["target"]):
-                index = edge["target"] if edge["source"] == current else edge["source"]
-                row = doc.passages[index]
-                related.append({"id": row["id"], "title": row["title"], "snippet": row["content"][:220],
-                                "confidence": 1 / (1 + edge["weight"]), "breadcrumb": [doc.title],
-                                "sourceLocation": row["sourceLocation"]})
-        return {"insights": "Related passages share extracted concepts or appear nearby in source order.",
-                "relatedConcepts": doc.concepts[current], "relatedSections": related[:8],
-                "breadcrumb": [doc.title, doc.passages[current]["sourceLocation"]]}
+    doc = require(document_id, source=False)
+    current = node_index(doc, node_id)
+    related = []
+    for edge in sorted(doc.edges, key=lambda edge: edge["weight"]):
+        if current in (edge["source"], edge["target"]):
+            index = edge["target"] if edge["source"] == current else edge["source"]
+            row = doc.passages[index]
+            related.append({"id": row["id"], "title": row["title"], "snippet": row["content"][:220],
+                            "confidence": 1 / (1 + edge["weight"]), "breadcrumb": [doc.title],
+                            "sourceLocation": row["sourceLocation"]})
+    return {"insights": "Related passages share extracted concepts or appear nearby in source order.",
+            "relatedConcepts": doc.concepts[current], "relatedSections": related[:8],
+            "breadcrumb": [doc.title, doc.passages[current]["sourceLocation"]]}
 
 
 @app.get("/api/graph/{document_id}")
 def get_graph(document_id: str):
-    with Session(engine) as session:
-        doc = require(session, document_id)
-        return {"nodes": [{"id": row["id"], "title": row["title"], "concepts": doc.concepts[i],
-                           "sourceLocation": row["sourceLocation"]} for i, row in enumerate(doc.passages)],
-                "edges": [{**edge, "source": doc.passages[edge["source"]]["id"],
-                           "target": doc.passages[edge["target"]]["id"]} for edge in doc.edges]}
+    doc = require(document_id, source=False)
+    return {"nodes": [{"id": row["id"], "title": row["title"], "concepts": doc.concepts[i],
+                       "sourceLocation": row["sourceLocation"]} for i, row in enumerate(doc.passages)],
+            "edges": [{**edge, "source": doc.passages[edge["source"]]["id"],
+                       "target": doc.passages[edge["target"]]["id"]} for edge in doc.edges]}
 
 
 class Query(BaseModel):
@@ -225,8 +281,7 @@ def search_values(doc, query, mode, current):
     try:
         if not isinstance(doc.vectors, dict) or doc.vectors.get("version") != 2:
             vectors = {"version": 2, "values": embeddings([passage_text(row) for row in doc.passages])}
-            with Session(engine) as session, session.begin():
-                session.execute(update(Document).where(Document.id == doc.id).values(vectors=vectors))
+            storage.save_vectors(doc.id, vectors)
             doc.vectors = vectors
         query_vector, = embeddings([query])
     except Exception as error:
@@ -235,10 +290,7 @@ def search_values(doc, query, mode, current):
 
 
 def load_document(document_id):
-    with Session(engine) as session:
-        doc = require(session, document_id)
-        session.expunge(doc)
-        return doc
+    return require(document_id)
 
 
 @app.post("/api/search")
