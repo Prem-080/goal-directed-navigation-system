@@ -13,6 +13,7 @@ export function Header() {
           </svg>
           Super Ctrl + F
         </Link>
+        <NavLink to="/pdfs" active={isActive("/pdfs")}>Search multiple PDFs</NavLink>
 
       </div>
     </header>
