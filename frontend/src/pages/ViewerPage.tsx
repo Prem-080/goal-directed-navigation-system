@@ -3,7 +3,7 @@ import { ReaderAssistant } from "../components/ReaderAssistant"
 import { DocxReader } from "../components/DocxReader"
 import { SourceReader } from "../components/SourceReader"
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { useParams, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useParams, useLocation, useNavigate } from 'react-router-dom'
 import { Badge } from '../components/Badge'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import { ErrorState } from '../components/ErrorState'
@@ -13,7 +13,7 @@ import { api } from '../api/client'
 import { cn } from '../utils'
 import type { DocumentOutline, SearchResult, NavigationRoute, NavigationStep, SemanticContextResponse, SemanticRelatedSection } from '../types'
 
-interface LocationState { outline?: DocumentOutline; query?: string; results?: SearchResult[]; routes?: NavigationRoute[]; path?: NavigationStep[]; goal?: string; mode?: string }
+interface LocationState { returnTo?: string; outline?: DocumentOutline; query?: string; results?: SearchResult[]; routes?: NavigationRoute[]; path?: NavigationStep[]; goal?: string; mode?: string }
 
 // ─── Highlight query terms inside a snippet ──────────────────────────────────
 function HighlightedText({ text, query }: { text: string; query: string }) {
@@ -273,7 +273,7 @@ export function ViewerPage() {
     })
   }, [outline, nodeId])
   function goTo(id: string) {
-    navigate('/viewer/' + documentId + '/' + id, {state: {outline, query}})
+    navigate('/viewer/' + documentId + '/' + id, {state: {outline, query, returnTo: state?.returnTo}})
   }
 
   // Fetch semantic context when active section changes
@@ -336,8 +336,22 @@ export function ViewerPage() {
     }
   }, [documentId, outline?.sourceType, cachedPdf])
 
-  if (loading) return <div className="flex justify-center py-24"><LoadingSpinner size="lg" label="Opening source..." /></div>
-  if (error || !outline || !documentId) return <ErrorState message={error || 'Source not found'} onRetry={loadOutline} />
+  const backLink = (
+    <Link to={state?.returnTo || '/'} className="inline-flex min-h-9 w-fit items-center gap-2 rounded-lg border border-[#EAEAE8] bg-white px-3 text-sm font-medium text-neutral-700 hover:border-primary-300 hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m12 19-7-7 7-7M5 12h14" />
+      </svg>
+      Back
+    </Link>
+  )
+
+  if (loading || error || !outline || !documentId) return (
+    <main className="p-5">
+      {backLink}
+      {loading ? <div className="flex justify-center py-24"><LoadingSpinner size="lg" label="Opening source..." /></div>
+        : <ErrorState message={error || 'Source not found'} onRetry={loadOutline} />}
+    </main>
+  )
 
   const isDocx = outline.sourceType === 'document' && /\.docx$/i.test(outline.title)
   const isPdf = outline.sourceType === 'pdf'
@@ -347,11 +361,12 @@ export function ViewerPage() {
   const sourceUrl = pdfSource + (page ? `#page=${page}` : '')
 
   return (
-    <div className="-mx-6 -my-8 h-[calc(100vh-3.5rem)] bg-neutral-100">
+    <div className="h-screen h-[100dvh] overflow-hidden bg-neutral-100">
       <div className="flex h-full min-h-0">
         {/* ── Left: search + results ── */}
         <aside className="z-10 flex w-[38%] max-w-[360px] shrink-0 flex-col border-r border-[#EAEAE8] bg-[#F7F7F5]">
           <div className="border-b border-[#EAEAE8] p-5">
+            <div className="mb-4">{backLink}</div>
             <div className="mb-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-[15px] font-semibold text-[#111111]">{outline.title}</p>
@@ -401,10 +416,18 @@ export function ViewerPage() {
             </ol>
           </details>}
           {searchError && <p role="alert" className="px-5 text-sm text-red-700">{searchError}</p>}
-          <label className="px-5 py-2 text-sm">Search mode
-            <select className="ml-2 rounded border" value={mode} onChange={event => setMode(event.target.value)}>
-              <option value="hybrid">Guided hybrid</option><option value="semantic">Semantic</option><option value="keyword">Keyword</option>
-            </select>
+          <label className="mx-5 my-2 block text-sm font-medium">
+            Search mode
+            <span className="relative mt-1 block">
+              <select className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-[#EAEAE8] bg-white py-2 pl-3 pr-9 text-sm text-neutral-800 hover:border-primary-300 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500" value={mode} onChange={event => setMode(event.target.value)}>
+                <option value="hybrid">Guided hybrid</option>
+                <option value="semantic">Semantic</option>
+                <option value="keyword">Keyword</option>
+              </select>
+              <svg aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500" width="16" height="16" viewBox="0 0 20 20" fill="none">
+                <path d="m5 8 5 5 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
           </label>
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
             {results.length === 0 ? (
@@ -436,9 +459,9 @@ export function ViewerPage() {
 
         {/* ── Center: document viewer ── */}
         <main className="relative min-w-0 flex-1 bg-white">
-          <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-6 backdrop-blur-md">
+          {!isPdf && <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-6 backdrop-blur-md">
             <div className="min-w-0 flex items-center gap-3">
-              <span className="text-[13px] font-medium text-[#6B6B67]">{isPdf ? 'PDF Viewer' : isDocx ? 'Word Document' : isUploadedDocument ? 'Document Viewer' : 'Website Viewer'}</span>
+              <span className="text-[13px] font-medium text-[#6B6B67]">{isDocx ? 'Word Document' : isUploadedDocument ? 'Document Viewer' : 'Website Viewer'}</span>
               {activeResult && (
                 <>
                   <div className="h-4 w-px bg-[#EAEAE8]" />
@@ -460,7 +483,7 @@ export function ViewerPage() {
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 9.5L9.5 2.5M9.5 2.5H4.5M9.5 2.5V7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
               </a>
             )}
-          </div>
+          </div>}
 
           {isPdf && activeResult && <div className="absolute bottom-4 left-4 right-4 z-10 rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
             <strong>{activeResult.sourceLocation}</strong>
@@ -468,7 +491,7 @@ export function ViewerPage() {
           </div>}
           {isPdf ? (cachedPdf && preloadedPdf?.documentId !== documentId ?
             <div className="pt-20 text-center"><LoadingSpinner label="Opening preloaded PDF…" /></div> : <iframe key={sourceUrl} title={outline.title} src={sourceUrl}
-            className="h-full w-full border-0 pt-14 bg-white" />) :
+            className="block h-full w-full border-0 bg-white" />) :
             isDocx ? <DocxReader key={documentId} documentId={documentId} title={outline.title} passage={activeResult} /> :
             <SourceReader key={documentId} documentId={documentId} title={outline.title}
               locator={activeResult?.sourceLocation} />}
