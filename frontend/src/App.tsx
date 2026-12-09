@@ -1,3 +1,4 @@
+import { MultiPdfPage } from './pages/MultiPdfPage'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { HomePage } from './pages/HomePage'
@@ -9,6 +10,7 @@ export default function App() {
     <BrowserRouter>
       <Layout>
         <Routes>
+          <Route path="/pdfs" element={<MultiPdfPage />} />
           <Route path="/" element={<HomePage />} />
           <Route path="/search/:documentId" element={<SearchPage />} />
           <Route path="/viewer/:documentId/:nodeId" element={<ViewerPage />} />
