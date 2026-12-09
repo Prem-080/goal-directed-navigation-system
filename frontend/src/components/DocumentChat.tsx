@@ -3,10 +3,25 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { SearchResult } from "../types";
 
-interface Message { question: string; answer?: string; sources?: SearchResult[]; canRetryLocally?: boolean }
+interface Message {
+  question: string;
+  answer?: string;
+  sources?: SearchResult[];
+  canRetryLocally?: boolean;
+}
 
-export function DocumentChat({ documentId, title, initialQuestion, active, onJump }: {
-  documentId: string; title: string; initialQuestion: string; active: boolean; onJump: (id: string) => void;
+export function DocumentChat({
+  documentId,
+  title,
+  initialQuestion,
+  active,
+  onJump,
+}: {
+  documentId: string;
+  title: string;
+  initialQuestion: string;
+  active: boolean;
+  onJump: (id: string) => void;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -23,24 +38,48 @@ export function DocumentChat({ documentId, title, initialQuestion, active, onJum
     let canRetryLocally = false;
     let sources: SearchResult[] = [];
     try {
-      const { results } = await api.search(documentId, question, 4, undefined, undefined, "hybrid");
+      const { results } = await api.search(
+        documentId,
+        question,
+        4,
+        undefined,
+        undefined,
+        "hybrid",
+      );
       sources = results.slice(0, 4);
-      if (!sources.length) answer = "I couldn’t find a passage that answers that question.";
+      if (!sources.length)
+        answer = "I couldn’t find a passage that answers that question.";
       else {
         const response = await fetch("/api/assistant", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ documentId, query: question, question, passageIds: sources.map((result) => result.id) }),
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            documentId,
+            query: question,
+            question,
+            passageIds: sources.map((result) => result.id),
+          }),
         });
         if (!response.ok) throw new Error("Assistant unavailable");
         const data = await response.json();
         canRetryLocally = !data.generated;
-        answer = data.generated && data.text ? data.text : data.notice || "The assistant couldn’t generate a reply. You can open the matching passages below.";
+        answer =
+          data.generated && data.text
+            ? data.text
+            : data.notice ||
+              "The assistant couldn’t generate a reply. You can open the matching passages below.";
       }
     } catch {
       canRetryLocally = Boolean(sources.length);
       answer = "The assistant couldn’t generate a reply. Try again shortly.";
     } finally {
-      setMessages((current) => current.map((message, index) => index === current.length - 1 ? { ...message, answer, sources, canRetryLocally } : message));
+      setMessages((current) =>
+        current.map((message, index) =>
+          index === current.length - 1
+            ? { ...message, answer, sources, canRetryLocally }
+            : message,
+        ),
+      );
       setBusy(false);
     }
   };
@@ -50,12 +89,32 @@ export function DocumentChat({ documentId, title, initialQuestion, active, onJum
     setLocalProgress(0);
     try {
       const model = await import("./browserAnswers");
-      const engine = await model.loadAnswerModel((progress) => setLocalProgress(Math.round(progress * 100)));
-      const answer = await model.generateAnswer(engine, message.question, message.sources, message.question);
-      setMessages((current) => current.map((item, position) => position === index ? { ...item, answer, canRetryLocally: false } : item));
+      const engine = await model.loadAnswerModel((progress) =>
+        setLocalProgress(Math.round(progress * 100)),
+      );
+      const answer = await model.generateAnswer(
+        engine,
+        message.question,
+        message.sources,
+        message.question,
+      );
+      setMessages((current) =>
+        current.map((item, position) =>
+          position === index
+            ? { ...item, answer, canRetryLocally: false }
+            : item,
+        ),
+      );
     } catch (error) {
-      const answer = error instanceof Error ? error.message : "The on-device model could not answer.";
-      setMessages((current) => current.map((item, position) => position === index ? { ...item, answer } : item));
+      const answer =
+        error instanceof Error
+          ? error.message
+          : "The on-device model could not answer.";
+      setMessages((current) =>
+        current.map((item, position) =>
+          position === index ? { ...item, answer } : item,
+        ),
+      );
     } finally {
       setLocalProgress(undefined);
       setBusy(false);
@@ -72,21 +131,62 @@ export function DocumentChat({ documentId, title, initialQuestion, active, onJum
     if (active && element) element.scrollTop = element.scrollHeight;
   }, [active, messages]);
 
-  return <section aria-label="Document chat" className={active ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-    <div ref={transcript} className="min-h-0 flex-1 space-y-4 overflow-auto p-4" aria-live="polite">
-      {messages.map((message, index) => <article key={index} className="space-y-2 text-sm">
-        <p className="ml-auto w-fit max-w-full break-words rounded-2xl rounded-br-sm bg-indigo-50 px-3 py-2">{message.question}</p>
-        <p className="whitespace-pre-wrap break-words rounded-2xl rounded-bl-sm bg-neutral-50 px-3 py-2 leading-6">{message.answer || "Preparing reply…"}</p>
-        {message.canRetryLocally && <button type="button" disabled={busy} onClick={() => void answerLocally(message, index)}
-          className="rounded-lg border border-indigo-200 px-2 py-1 text-xs text-indigo-800 disabled:opacity-50">Answer with on-device Qwen</button>}
-        <div className="flex flex-wrap gap-1">{message.sources?.map((source) => (
-          <button type="button" key={source.id} onClick={() => onJump(source.id)} className="rounded-full bg-indigo-50 px-2 py-1 text-xs text-indigo-800">
-            [{source.id}] {source.sourceLocation || "Passage"}
-          </button>
-        ))}</div>
-      </article>)}
-    </div>
-    {localProgress !== undefined && <p role="status" className="px-4 py-2 text-sm">Preparing on-device model · {localProgress}%</p>}
-    <ChatComposer title={title} value={draft} onChange={setDraft} onSend={(question) => void send(question)} busy={busy} followUp />
-  </section>;
+  return (
+    <section
+      aria-label="Document chat"
+      className={active ? "flex min-h-0 flex-1 flex-col" : "hidden"}
+    >
+      <div
+        ref={transcript}
+        className="min-h-0 flex-1 space-y-4 overflow-auto p-4"
+        aria-live="polite"
+      >
+        {messages.map((message, index) => (
+          <article key={index} className="space-y-2 text-sm">
+            <p className="ml-auto w-fit max-w-full break-words rounded-2xl rounded-br-sm bg-indigo-50 px-3 py-2">
+              {message.question}
+            </p>
+            <p className="whitespace-pre-wrap break-words rounded-2xl rounded-bl-sm bg-neutral-50 px-3 py-2 leading-6">
+              {message.answer || "Preparing reply…"}
+            </p>
+            {message.canRetryLocally && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void answerLocally(message, index)}
+                className="rounded-lg border border-indigo-200 px-2 py-1 text-xs text-indigo-800 disabled:opacity-50"
+              >
+                Answer with on-device Qwen
+              </button>
+            )}
+            <div className="flex flex-wrap gap-1">
+              {message.sources?.map((source) => (
+                <button
+                  type="button"
+                  key={source.id}
+                  onClick={() => onJump(source.id)}
+                  className="rounded-full bg-indigo-50 px-2 py-1 text-xs text-indigo-800"
+                >
+                  [{source.id}] {source.sourceLocation || "Passage"}
+                </button>
+              ))}
+            </div>
+          </article>
+        ))}
+      </div>
+      {localProgress !== undefined && (
+        <p role="status" className="px-4 py-2 text-sm">
+          Preparing on-device model · {localProgress}%
+        </p>
+      )}
+      <ChatComposer
+        title={title}
+        value={draft}
+        onChange={setDraft}
+        onSend={(question) => void send(question)}
+        busy={busy}
+        followUp
+      />
+    </section>
+  );
 }
