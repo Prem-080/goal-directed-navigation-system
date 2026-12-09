@@ -23,6 +23,7 @@ export interface SectionNode {
 }
 
 export interface DocumentOutline {
+  originalTitle?: string
   id: string
   title: string
   url: string
