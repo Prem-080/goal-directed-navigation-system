@@ -88,12 +88,18 @@ def graph(rows, labels):
     return network
 
 
+def passage_text(row):
+    heading = row["title"] if row["title"] != "Opening" else ""
+    return ". ".join(filter(None, [heading, *row.get("structure", []), row["content"]]))
+
+
 def rank(rows, labels, query, mode, vectors=None, query_vector=None, current=None):
     query_terms = set(tokens(query))
-    corpus = [tokens(row["title"] + " " + row["content"]) for row in rows]
+    corpus = [tokens(passage_text(row)) for row in rows]
     lexical = BM25Plus(corpus).get_scores(list(query_terms)) if any(corpus) else np.zeros(len(rows))
     semantic = np.asarray(vectors) @ np.asarray(query_vector) if query_vector is not None else np.zeros(len(rows))
     network = graph(rows, labels) if mode == "hybrid" and current is not None else None
+    exact = {index for index, _, _, _ in (numbered_results(rows, query) or [])} if mode != "semantic" else set()
     scores = []
     for i, row in enumerate(rows):
         overlap = query_terms.intersection(corpus[i])
@@ -106,13 +112,17 @@ def rank(rows, labels, query, mode, vectors=None, query_vector=None, current=Non
             score = cosine
         else:
             score = .78 * cosine + .17 * keyword + .05 * shared
+        if i in exact:
+            score = 1.0
+            keyword = max(keyword, 1.0)
         if (mode == "keyword" and keyword > 0) or cosine >= .20 or (mode == "hybrid" and keyword > 0):
             scores.append((i, score, cosine, keyword))
     return sorted(scores, key=lambda result: (-result[1], result[0]))
 
 
-def path_steps(network, rows, start, finish):
-    path = nx.shortest_path(network, start, finish, weight="weight")
+def path_steps(network, rows, start, finish, path=None):
+    if path is None:
+        path = nx.shortest_path(network, start, finish)
     output = []
     for position, node in enumerate(path):
         reason = "Current passage"
@@ -124,28 +134,53 @@ def path_steps(network, rows, start, finish):
     return output
 
 
+REFERENCE = re.compile(
+    r"^\s*(question|que|q|section|item|exercise|step|chapter|figure|table)\.?\s*"
+    r"(?:no\.?\s*)?[:#]?\s*(\d+(?:\.\d+)*)(?:\s*\(([a-z])\)|([a-z]))?",
+    re.I,
+)
+
+
 def numbered_results(rows, query):
-    """Resolve explicit question references before ranking by meaning."""
-    match = re.fullmatch(
-        r"\s*(?:(?:question|que|q)\.?\s*(?:no\.?\s*)?[:#]?\s*)(\d+)"
-        r"\s*(?:\(?([a-z])\)?)?\s*[?.]?\s*", query, re.I,
-    )
-    if not match:
+    """Use explicit document labels as a ranking signal in lexical modes."""
+    match = REFERENCE.match(query)
+    if not match or query[match.end():].strip(" ?."):
         return None
-    number, subpart = match.groups()
+    category, number, parenthesized, suffix = match.groups()
+    category = category.lower()
+    if category in {"q", "que"}:
+        category = "question"
+    subpart = parenthesized or suffix
     results = []
     for index, row in enumerate(rows):
         content = row["content"]
         cell, separator, rest = content.partition("|")
-        table_label = re.fullmatch(r"\s*0*" + number + r"\s*[.)]?\s*", cell)
-        label = re.match(r"^\s*(?:(?:question|q)\.?\s*)?0*" + number + r"(?:\s*[.) :]|\s*\()", content, re.I)
-        if separator and table_label:
-            text = rest.strip()
-        elif label and not separator:
-            text = content[label.end():].lstrip(" .):(")
-        else:
+        labels = [REFERENCE.match(value) for value in [row["title"], cell.strip(), *row.get("structure", [])]]
+        explicit = any(label and label[1].lower() == category and label[2] == number for label in labels)
+        bare_table_label = (category in {"question", "item"} and separator
+                            and cell.strip().rstrip(".)") == number
+                            and row.get("sourceLocation", "").startswith("Table "))
+        if not explicit and not bare_table_label:
             continue
-        if subpart and not re.match(r"\(?" + subpart + r"\s*[).:]", text, re.I):
-            continue
+        if subpart:
+            same_subpart = any(label and label[2] == number and
+                               (label[3] or label[4] or "").lower() == subpart.lower()
+                               for label in labels)
+            if not same_subpart and not re.match(r"\(?"+ subpart + r"\s*[).:]", rest.strip(), re.I):
+                continue
         results.append((index, 1., 0., 1.))
     return results
+
+
+def reading_paths(network, rows, start, finish):
+    shortest = nx.shortest_path(network, start, finish)
+    routes = [("Shortest route", path_steps(network, rows, start, finish, shortest))]
+    # Penalize a jump across the document to favor nearby context.
+    def background_cost(left, right, edge):
+        distance = abs(left - right)
+        return 1 if distance == 1 else distance * 1.35
+
+    context_path = nx.shortest_path(network, start, finish, weight=background_cost)
+    if context_path != shortest:
+        routes.append(("More background", path_steps(network, rows, start, finish, context_path)))
+    return routes
