@@ -12,7 +12,7 @@ import { LoadingSpinner } from "../components/LoadingSpinner";
 import { api } from "../api/client";
 import type { DocumentSummary } from "../types";
 
-export function HomePage() {
+export function HomePage({ documentsOnly = false }: { documentsOnly?: boolean }) {
   const navigate = useNavigate();
   const [progress, setProgress] = useState<AnalysisProgress | null>(null);
   const update =
@@ -190,6 +190,7 @@ export function HomePage() {
         )}
       </dialog>
       <div className="flex flex-col gap-8 sm:gap-10">
+        {!documentsOnly && <>
         {/* Premium SaaS Hero */}
         <section className="relative overflow-hidden rounded-3xl bg-white border border-[#EAEAE8] px-4 py-10 sm:px-8 sm:py-[clamp(2.5rem,6vh,4.5rem)] text-center flex flex-col items-center justify-center shadow-sm">
           <div className="absolute inset-0 bg-gradient-to-b from-[#F7F7F5]/50 to-transparent" />
@@ -338,14 +339,15 @@ export function HomePage() {
         </section>
 
         {/* Dashboard Documents */}
-        <section className="space-y-6">
+        </>}
+        <section className="space-y-6" aria-label={documentsOnly ? "All Documents" : "Recent Documents"}>
           <div className="flex items-end justify-between border-b border-[#EAEAE8] pb-4">
             <div>
               <h2 className="text-xl font-semibold text-[#111111]">
-                Recent Documents
+                {documentsOnly ? "All Documents" : "Recent Documents"}
               </h2>
               <p className="text-[14px] text-[#6B6B67] mt-1">
-                Continue exploring your workspace.
+                {documentsOnly ? `${documents.length} saved ${documents.length === 1 ? "source" : "sources"}` : "Continue exploring your workspace."}
               </p>
             </div>
           </div>
@@ -401,6 +403,7 @@ export function HomePage() {
                     <h3 className="text-[15px] font-semibold text-[#111111] line-clamp-2 group-hover:text-primary-600 transition-colors">
                       <Link
                         to={`/viewer/${doc.id}/overview`}
+                        state={documentsOnly ? { returnTo: "/documents" } : undefined}
                         className="after:absolute after:inset-0"
                       >
                         {doc.title}
