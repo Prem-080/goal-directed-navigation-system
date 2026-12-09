@@ -1,3 +1,4 @@
+import { preloadedSource } from '../api/preload'
 import { ReaderAssistant } from "../components/ReaderAssistant"
 import { DocxReader } from "../components/DocxReader"
 import { SourceReader } from "../components/SourceReader"
@@ -314,6 +315,27 @@ export function ViewerPage() {
   }
   const handleSelectRelatedSection = (section: SemanticRelatedSection) => goTo(section.id)
 
+  const cachedPdf = outline?.sourceType === "pdf" && documentId ? preloadedSource("/api/source/" + documentId) : undefined
+  const [preloadedPdf, setPreloadedPdf] = useState<{documentId: string; url: string}>()
+  useEffect(() => {
+    if (!documentId || outline?.sourceType !== 'pdf') return
+    if (!cachedPdf) return
+    let active = true
+    let url: string | undefined
+    void cachedPdf.then(blob => {
+      if (!active) return
+      url = URL.createObjectURL(new Blob([blob], {type: 'application/pdf'}))
+      setPreloadedPdf({documentId, url})
+    }).catch(() => {
+      if (active) setPreloadedPdf({documentId, url: '/api/source/' + documentId})
+    })
+    return () => {
+      active = false
+      if (url) URL.revokeObjectURL(url)
+      setPreloadedPdf(undefined)
+    }
+  }, [documentId, outline?.sourceType, cachedPdf])
+
   if (loading) return <div className="flex justify-center py-24"><LoadingSpinner size="lg" label="Opening source..." /></div>
   if (error || !outline || !documentId) return <ErrorState message={error || 'Source not found'} onRetry={loadOutline} />
 
@@ -321,7 +343,8 @@ export function ViewerPage() {
   const isPdf = outline.sourceType === 'pdf'
   const isUploadedDocument = outline.sourceType === 'document'
   const page = activeResult?.sourceLocation?.match(/Page\s+(\d+)/i)?.[1]
-  const sourceUrl = `/api/source/${documentId}${page ? `#page=${page}` : ''}`
+  const pdfSource = preloadedPdf?.documentId === documentId ? preloadedPdf.url : `/api/source/${documentId}`
+  const sourceUrl = pdfSource + (page ? `#page=${page}` : '')
 
   return (
     <div className="-mx-6 -my-8 h-[calc(100vh-3.5rem)] bg-neutral-100">
@@ -443,8 +466,9 @@ export function ViewerPage() {
             <strong>{activeResult.sourceLocation}</strong>
             <p className="line-clamp-3"><HighlightedText text={activeResult.content} query={query} /></p>
           </div>}
-          {isPdf ? <iframe key={sourceUrl} title={outline.title} src={sourceUrl}
-            className="h-full w-full border-0 pt-14 bg-white" /> :
+          {isPdf ? (cachedPdf && preloadedPdf?.documentId !== documentId ?
+            <div className="pt-20 text-center"><LoadingSpinner label="Opening preloaded PDF…" /></div> : <iframe key={sourceUrl} title={outline.title} src={sourceUrl}
+            className="h-full w-full border-0 pt-14 bg-white" />) :
             isDocx ? <DocxReader key={documentId} documentId={documentId} title={outline.title} passage={activeResult} /> :
             <SourceReader key={documentId} documentId={documentId} title={outline.title}
               locator={activeResult?.sourceLocation} />}
