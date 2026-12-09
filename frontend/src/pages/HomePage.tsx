@@ -135,24 +135,24 @@ export function HomePage() {
           </div>
         </>}
       </dialog>
-      <div className="flex flex-col gap-16">
+      <div className="flex flex-col gap-8 sm:gap-10">
         {/* Premium SaaS Hero */}
-        <section className="relative overflow-hidden rounded-3xl bg-white border border-[#EAEAE8] px-8 py-20 sm:px-16 sm:py-28 text-center flex flex-col items-center justify-center shadow-sm">
+        <section className="relative overflow-hidden rounded-3xl bg-white border border-[#EAEAE8] px-4 py-10 sm:px-8 sm:py-[clamp(2.5rem,6vh,4.5rem)] text-center flex flex-col items-center justify-center shadow-sm">
           <div className="absolute inset-0 bg-gradient-to-b from-[#F7F7F5]/50 to-transparent" />
-          <div className="relative max-w-3xl space-y-8 flex flex-col items-center">
+          <div className="relative max-w-3xl gap-5 sm:gap-6 flex flex-col items-center">
             <div className="inline-flex items-center gap-2 rounded-full border border-primary-200 bg-primary-50 px-3 py-1 text-[12px] font-semibold text-primary-700 tracking-wide uppercase">
               Semantic Navigation System
             </div>
-            <div className="space-y-6">
-              <h1 className="text-4xl font-bold tracking-tight sm:text-6xl text-[#111111] leading-[1.1]">
+            <div className="space-y-3">
+              <h1 className="text-3xl font-bold tracking-tight sm:text-5xl text-[#111111] leading-[1.1]">
                 Navigate meaning, <br />
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary-600 to-primary-400">not pages.</span>
               </h1>
-              <p className="max-w-xl mx-auto text-lg leading-relaxed text-[#6B6B67]">
+              <p className="max-w-xl mx-auto text-base leading-relaxed sm:text-lg text-[#6B6B67]">
                 A semantic navigation system for understanding and exploring long documents and web pages. Discover relationships and navigate by meaning.
               </p>
             </div>
-            <div className="flex flex-col sm:flex-row gap-4 pt-4">
+            <div className="flex flex-col gap-3 sm:flex-row">
               <Button size="lg" className="bg-primary-600 cursor-pointer hover:bg-primary-700 text-white rounded-xl shadow-[0_4px_14px_rgba(99,102,241,0.39)] px-8 py-3 text-sm font-semibold transition-all hover:-translate-y-0.5" onClick={() => document.getElementById('upload-section')?.scrollIntoView({ behavior: 'smooth' })}>
                 Try Semantic Navigation
               </Button>
@@ -164,7 +164,7 @@ export function HomePage() {
         </section>
 
         {/* Dashboard Actions */}
-        <section id="upload-section" className="grid gap-6 md:grid-cols-2">
+        <section id="upload-section" className="grid scroll-mt-20 gap-6 md:grid-cols-2">
           <Card className="p-8 space-y-5 bg-white border border-[#EAEAE8] shadow-sm rounded-2xl transition-all hover:border-primary-300">
             <div>
               <div className="mb-4 h-10 w-10 rounded-full bg-primary-50 flex items-center justify-center text-primary-600">
