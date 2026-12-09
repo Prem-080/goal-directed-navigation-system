@@ -98,8 +98,8 @@ export function SearchPage() {
       </div>
 
       <div className="rounded-2xl border border-neutral-200/60 bg-white p-5 space-y-4 shadow-sm">
-        <div className="flex gap-2">
-          <div className="flex-1">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="min-w-0 flex-1">
           <Input
             placeholder="What are you looking for?"
             value={query}
