@@ -84,6 +84,7 @@ export interface SectionResponse {
 }
 
 export interface DocumentSummary {
+  sourceType?: string
   id: string
   title: string
   url: string
