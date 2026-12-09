@@ -1,3 +1,4 @@
+import { api } from '../api/client'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SearchResult } from '../types'
@@ -17,7 +18,7 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
   const [model, setModel] = useState<{api: BrowserModel; engine: Engine}>()
   const [progress, setProgress] = useState<number>()
   const [overview, setOverview] = useState('')
-  const [exchanges, setExchanges] = useState<{question: string; answer?: string; failed?: boolean}[]>([])
+  const [exchanges, setExchanges] = useState<{question: string; answer?: string; failed?: boolean; sources?: SearchResult[]}[]>([])
   const [question, setQuestion] = useState('')
   const [modelError, setModelError] = useState('')
   const [error, setError] = useState('')
@@ -100,6 +101,20 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
     if (exchanges.length && panel && tab === 'overview') panel.scrollTop = panel.scrollHeight
   }, [exchanges, tab, open])
 
+  function citedText(text: string, sources: SearchResult[]) {
+    const byId = new Map(sources.map(source => [source.id, source]))
+    return text.split(/(\[\d+(?:\s*,\s*\d+)*\])/g).map((part, index) => {
+      const ids = part.match(/^\[([\d,\s]+)\]$/)?.[1].split(',').map(id => id.trim())
+      if (!ids) return part
+      return <span key={index}>{ids.map(id => {
+        const source = byId.get(id)
+        return source ? <button type="button" key={id} onClick={() => onJump(id)}
+          aria-label={'Open source ' + id + (source.sourceLocation ? ' · ' + source.sourceLocation : '')}
+          className="mx-0.5 rounded bg-indigo-50 px-1 text-indigo-800 underline">[{id}]</button> : <span key={id}>[{id}]</span>
+      })}</span>
+    })
+  }
+
   return <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex flex-col items-end gap-3 px-4 sm:left-auto sm:right-4">
     {open && <section aria-label="AI Assistant" className="pointer-events-auto flex h-[min(33rem,72dvh)] w-full flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl sm:w-[26rem] sm:max-w-[calc(100vw-3rem)] sm:resize">
       <header className="shrink-0 border-b bg-white px-4 pt-3">
@@ -124,7 +139,7 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
           </div>}
           {(modelError || error) && <p role="alert" className="text-sm text-red-700">{modelError || error}</p>}
           {busy && <p role="status">Preparing overview…</p>}
-          {overview ? <p className="whitespace-pre-wrap text-sm leading-6">{overview}</p> :
+          {overview ? <p className="whitespace-pre-wrap text-sm leading-6">{citedText(overview, passages)}</p> :
             passages.slice(0, 3).map(result => <p key={result.id} className="line-clamp-3 border-l-2 border-indigo-200 pl-3 text-sm">{result.content}</p>)}
           {!!passages.length && <div className="flex flex-wrap gap-2">
             {passages.map(result => <button type="button" key={result.id} onClick={() => onJump(result.id)}
@@ -133,7 +148,7 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
           {exchanges.length > 0 && <ol aria-label="Follow-up conversation" className="space-y-4 border-t border-neutral-200 pt-4">
             {exchanges.map((exchange, index) => <li key={index} className="space-y-2 text-sm">
               <p className="ml-auto w-fit max-w-full whitespace-pre-wrap break-words rounded-xl bg-indigo-50 px-3 py-2 font-medium">{exchange.question}</p>
-              {exchange.answer ? <p className="whitespace-pre-wrap break-words leading-6">{exchange.answer}</p> :
+              {exchange.answer ? <p className="whitespace-pre-wrap break-words leading-6">{citedText(exchange.answer, exchange.sources || [])}</p> :
                 <p role="status" className="text-neutral-600">{exchange.failed ? 'No reply generated.' : 'Preparing reply…'}</p>}
             </li>)}
           </ol>}
@@ -148,15 +163,22 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
             setQuestion('')
             const index = exchanges.length
             setExchanges(previous => [...previous, {question: submittedQuestion}])
-            const finish = (answer?: string) => {
+            const finish = (answer?: string, sources?: SearchResult[]) => {
               if (latestSearch.current !== search) return
               setExchanges(previous => previous.map((exchange, position) =>
-                position === index ? {...exchange, answer, failed: !answer} : exchange))
+                position === index ? {...exchange, answer, sources, failed: !answer} : exchange))
             }
             try {
+              const response = await api.search(documentId, submittedQuestion, 4, undefined, undefined, 'hybrid')
+              if (latestSearch.current !== search) return
+              if (!response.results.length) {
+                finish('I couldn’t find a passage in this document that answers that question.')
+                return
+              }
+              const followUpSearch = {query: search.query, results: response.results}
               let text: string
               try {
-                text = await hosted(search, submittedQuestion)
+                text = await hosted(followUpSearch, submittedQuestion)
               } catch (error) {
                 if (latestSearch.current !== search) return
                 setNotice(error instanceof Error ? error.message : 'Gemini is temporarily unavailable.')
@@ -164,9 +186,9 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
                   finish()
                   return
                 }
-                text = await model.api.generateAnswer(model.engine, search.query, search.results, submittedQuestion)
+                text = await model.api.generateAnswer(model.engine, search.query, followUpSearch.results, submittedQuestion)
               }
-              finish(text)
+              finish(text, followUpSearch.results)
             } catch {
               finish()
               if (latestSearch.current === search) setError('The model could not answer the follow-up.')
