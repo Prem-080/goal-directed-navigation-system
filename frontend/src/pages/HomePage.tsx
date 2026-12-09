@@ -1,3 +1,6 @@
+import { primeReader } from '../api/preload'
+import { AnalysisDialog } from '../components/AnalysisDialog'
+import type { AnalysisProgress } from '../components/AnalysisDialog'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Input } from '../components/Input'
@@ -11,6 +14,9 @@ import type { DocumentSummary } from '../types'
 
 export function HomePage() {
   const navigate = useNavigate()
+  const [progress, setProgress] = useState<AnalysisProgress | null>(null)
+  const update = (name: string) => (stage: {percent: number; stage: string}) =>
+    setProgress({name, stage: stage.stage, percent: Math.round(stage.percent * 0.95)})
   const [url, setUrl] = useState('')
   const [analyzing, setAnalyzing] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -36,13 +42,16 @@ export function HomePage() {
   }, [loadDocuments])
 
   const handleAnalyze = async () => {
-    if (!url.trim()) return
+    if (!url.trim() || analyzing || uploading) return
 
     setAnalyzing(true)
     setError(null)
 
     try {
-      const response = await api.analyze(url.trim())
+      setProgress({name: url.trim(), percent: 0, stage: 'Contacting server'})
+      const response = await api.analyze(url.trim(), update(url.trim()))
+      setProgress({name: url.trim(), percent: 97, stage: 'Preloading source viewer'})
+      await primeReader(response.outline)
       navigate(`/viewer/${response.outline.id}/overview`, {
         state: { outline: response.outline },
       })
@@ -50,6 +59,7 @@ export function HomePage() {
       setError(err instanceof Error ? err.message : 'Failed to analyze URL')
     } finally {
       setAnalyzing(false)
+      setProgress(null)
     }
   }
 
@@ -61,21 +71,26 @@ export function HomePage() {
 
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
-    if (!file) return
+    if (!file || analyzing || uploading) return
     setUploading(true)
     setError(null)
     try {
-      const response = await api.upload(file)
+      setProgress({name: file.name, percent: 0, stage: 'Uploading document'})
+      const response = await api.upload(file, update(file.name))
+      setProgress({name: file.name, percent: 97, stage: 'Preloading source viewer'})
+      await primeReader(response.outline, file)
       navigate(`/viewer/${response.outline.id}/overview`, { state: { outline: response.outline } })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to read this file')
     } finally {
       setUploading(false)
+      setProgress(null)
       event.target.value = ''
     }
   }
   return (
     <div className="max-w-6xl mx-auto pb-16">
+      <AnalysisDialog progress={progress} />
       <div className="flex flex-col gap-16">
         {/* Premium SaaS Hero */}
         <section className="relative overflow-hidden rounded-3xl bg-white border border-[#EAEAE8] px-8 py-20 sm:px-16 sm:py-28 text-center flex flex-col items-center justify-center shadow-sm">
