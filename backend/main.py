@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from io import BytesIO
 from zipfile import BadZipFile, ZipFile
 from pathlib import Path
+import re
 import os
 from secrets import compare_digest
 from uuid import uuid4
@@ -11,7 +12,7 @@ from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, Uplo
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from .storage import Document, open_storage
+from .storage import Document, DuplicateUpload, fingerprint, open_storage
 from .progress import report, run, start, status
 
 from .ingest import extract, source_preview
@@ -72,6 +73,14 @@ def outline(doc):
 
 def ingest(title, data, url=None, progress=None):
     progress = progress or (lambda percent, stage: None)
+    pdf = not url and title.lower().endswith(".pdf")
+    kind = "web" if url else "pdf" if pdf else "document"
+    source_url = url or ""
+    digest = fingerprint(kind, source_url, data)
+    progress(12, "Checking for an existing copy")
+    if existing := storage.find_duplicate(digest, kind):
+        progress(100, "Using existing document")
+        return {"outline": outline(require(existing)), "duplicate": True}
     progress(20, "Extracting text and document structure")
     try:
         rows = extract("source.html" if url else title, data)
@@ -82,7 +91,6 @@ def ingest(title, data, url=None, progress=None):
     except (ValueError, RuntimeError, OSError, KeyError) as error:
         raise HTTPException(422, str(error)) from error
     doc_id = uuid4().hex
-    pdf = not url and title.lower().endswith(".pdf")
     progress(48, "Building passage relationships")
     network = graph(rows, labels)
     edges = [{"source": left, "target": right, **props} for left, right, props in network.edges(data=True)]
@@ -98,9 +106,16 @@ def ingest(title, data, url=None, progress=None):
         logging.getLogger("uvicorn.error").warning("Could not preload embeddings for a document", exc_info=True)
     progress(94, "Saving document and index")
     doc = Document(id=doc_id, title=title, url=url or (f"/api/source/{doc_id}" if pdf else f"upload://{title}"),
-                   kind="web" if url else "pdf" if pdf else "document", passages=rows, concepts=labels,
-                   edges=edges, vectors=vectors, original=data)
-    storage.insert(doc)
+                   kind=kind, passages=rows, concepts=labels,
+                   edges=edges, vectors=vectors, original=data, fingerprint=digest, upload_key=digest)
+    try:
+        storage.insert(doc)
+    except DuplicateUpload:
+        existing = storage.find_duplicate(digest, kind)
+        if existing is None:
+            raise HTTPException(409, "Another request changed this document. Try uploading again.")
+        progress(100, "Using existing document")
+        return {"outline": outline(require(existing)), "duplicate": True}
     progress(100, "Ready to read")
     return {"outline": outline(doc)}
 
@@ -169,9 +184,10 @@ def import_archive(title, data, job):
 @app.get("/api/analysis/{job}")
 def analysis_status(job: str):
     state = status(job)
-    if "ids" not in state:
+    if "items" not in state:
         return state
-    documents = [{"outline": outline(require(doc_id))} for doc_id in state["ids"]]
+    documents = [{"outline": outline(require(doc_id)), "duplicate": duplicate}
+                 for doc_id, duplicate in state["items"]]
     result = {"documents": documents, "errors": state["errors"]} if state["batch"] else documents[0]
     return {"percent": 100, "stage": state["stage"], "result": result}
 
@@ -200,6 +216,14 @@ def analyze(input: URLRequest, background: BackgroundTasks, job: str | None = No
 @app.get("/api/documents")
 def documents():
     return storage.summaries()
+
+@app.delete("/api/documents/{document_id}", status_code=204)
+def delete_document(document_id: str):
+    if not re.fullmatch(r"[a-f0-9]{32}", document_id):
+        raise HTTPException(404, "Document not found.")
+    storage.delete(document_id)
+    return Response(status_code=204)
+
 
 @app.get("/api/outline/{document_id}")
 def get_outline(document_id: str):
