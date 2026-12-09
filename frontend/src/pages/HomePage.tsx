@@ -2,7 +2,7 @@ import { primeReader } from '../api/preload'
 import { AnalysisDialog } from '../components/AnalysisDialog'
 import type { AnalysisProgress } from '../components/AnalysisDialog'
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Input } from '../components/Input'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
@@ -21,6 +21,8 @@ export function HomePage() {
   const [analyzing, setAnalyzing] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState('')
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
   const [loadingDocs, setLoadingDocs] = useState(true)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -88,6 +90,20 @@ export function HomePage() {
       event.target.value = ''
     }
   }
+  async function deleteDocument(document: DocumentSummary) {
+    if (deleting || !window.confirm(`Permanently delete “${document.title}” from Folio?`)) return
+    setDeleting(document.id)
+    setDeleteError('')
+    try {
+      await api.deleteDocument(document.id)
+      setDocuments(current => current.filter(item => item.id !== document.id))
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'Could not delete document.')
+    } finally {
+      setDeleting(null)
+    }
+  }
+
   return (
     <div className="max-w-6xl mx-auto pb-16">
       <AnalysisDialog progress={progress} />
@@ -172,6 +188,7 @@ export function HomePage() {
             </div>
           </div>
 
+          {deleteError && <p className="text-sm text-red-700" role="alert">{deleteError}</p>}
           {loadingDocs ? (
             <div className="flex justify-center py-12">
               <LoadingSpinner label="Loading documents..." />
@@ -181,23 +198,28 @@ export function HomePage() {
               {documents.map((doc) => (
                 <Card
                   key={doc.id}
-                  className="p-5 flex flex-col justify-between h-40 bg-white border border-[#EAEAE8] hover:border-primary-300 hover:shadow-md transition-all cursor-pointer group"
-                  onClick={() => navigate(`/viewer/${doc.id}/overview`)}
+                  className="relative p-5 flex flex-col justify-between h-40 bg-white border border-[#EAEAE8] hover:border-primary-300 hover:shadow-md transition-all group"
                 >
-                  <div>
+                  <button type="button" disabled={deleting !== null} onClick={() => void deleteDocument(doc)}
+                    aria-label={`Delete ${doc.title}`} title="Delete document"
+                    className="absolute right-3 top-3 z-10 rounded-lg p-2 text-neutral-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-50">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 6h18m-2 0-1 14H6L5 6m4 0V3h6v3m-5 4v6m4-6v6" />
+                    </svg>
+                  </button>
+                  <div className="pr-8">
                     <div className="flex items-center gap-2 mb-3">
                       <div className="h-2 w-2 rounded-full bg-primary-500"></div>
                       <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B67]">
-                        {doc.url.startsWith('upload://') ? 'Document' : 'Web Page'}
+                        {doc.sourceType === 'pdf' || doc.url.startsWith('/api/source/') ? 'PDF' : doc.sourceType === 'web' ? 'Web page' : 'Document'}
                       </span>
                     </div>
                     <h3 className="text-[15px] font-semibold text-[#111111] line-clamp-2 group-hover:text-primary-600 transition-colors">
-                      {doc.title}
+                      <Link to={`/viewer/${doc.id}/overview`} className="after:absolute after:inset-0">{doc.title}</Link>
                     </h3>
                   </div>
                   <div className="flex items-center justify-between mt-4 pt-4 border-t border-[#EAEAE8]">
-                    <span className="text-[12px] text-[#6B6B67]">Semantic coverage: ~85%</span>
-                    <span className="text-[12px] text-[#6B6B67]">{doc.totalNodes} nodes</span>
+                    <span className="text-[12px] text-[#6B6B67]">{doc.totalNodes} passages</span>
                   </div>
                 </Card>
               ))}
