@@ -1,66 +1,90 @@
-import { preloadedSource } from '../api/preload'
-import { ReaderAssistant } from "../components/ReaderAssistant"
-import { DocxReader } from "../components/DocxReader"
-import { SourceReader } from "../components/SourceReader"
-import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Link, useParams, useLocation, useNavigate } from 'react-router-dom'
-import { Badge } from '../components/Badge'
-import { LoadingSpinner } from '../components/LoadingSpinner'
-import { ErrorState } from '../components/ErrorState'
-import { Button } from '../components/Button'
-import { Input } from '../components/Input'
-import { api } from '../api/client'
-import { cn } from '../utils'
-import type { DocumentOutline, SearchResult, NavigationRoute, NavigationStep, SemanticContextResponse, SemanticRelatedSection } from '../types'
+import { preloadedSource } from "../api/preload";
+import { ReaderAssistant } from "../components/ReaderAssistant";
+import { DocxReader } from "../components/DocxReader";
+import { SourceReader } from "../components/SourceReader";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
+import { Badge } from "../components/Badge";
+import { LoadingSpinner } from "../components/LoadingSpinner";
+import { ErrorState } from "../components/ErrorState";
+import { Button } from "../components/Button";
+import { Input } from "../components/Input";
+import { api } from "../api/client";
+import { cn } from "../utils";
+import type {
+  DocumentOutline,
+  SearchResult,
+  NavigationRoute,
+  NavigationStep,
+  SemanticContextResponse,
+  SemanticRelatedSection,
+} from "../types";
 
-interface LocationState { returnTo?: string; outline?: DocumentOutline; query?: string; results?: SearchResult[]; routes?: NavigationRoute[]; path?: NavigationStep[]; goal?: string; mode?: string }
+interface LocationState {
+  returnTo?: string;
+  outline?: DocumentOutline;
+  query?: string;
+  results?: SearchResult[];
+  routes?: NavigationRoute[];
+  path?: NavigationStep[];
+  goal?: string;
+  mode?: string;
+}
 
 // ─── Highlight query terms inside a snippet ──────────────────────────────────
 function HighlightedText({ text, query }: { text: string; query: string }) {
   const parts = useMemo(() => {
-    if (!query.trim()) return [{ text, highlight: false }]
+    if (!query.trim()) return [{ text, highlight: false }];
     const terms = query
       .trim()
       .split(/\s+/)
       .filter(Boolean)
-      .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    const pattern = new RegExp(`(${terms.join('|')})`, 'gi')
-    const splits = text.split(pattern)
+      .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const pattern = new RegExp(`(${terms.join("|")})`, "gi");
+    const splits = text.split(pattern);
     return splits.map((s, i) => ({
       text: s,
       highlight: i % 2 === 1,
-    }))
-  }, [text, query])
+    }));
+  }, [text, query]);
 
   return (
     <>
       {parts.map((p, i) =>
         p.highlight ? (
-          <mark key={i} className="bg-yellow-200 text-yellow-900 rounded px-0.5 not-italic">
+          <mark
+            key={i}
+            className="bg-yellow-200 text-yellow-900 rounded px-0.5 not-italic"
+          >
             {p.text}
           </mark>
         ) : (
           <span key={i}>{p.text}</span>
-        )
+        ),
       )}
     </>
-  )
+  );
 }
 
 // ─── Confidence pill ──────────────────────────────────────────────────────────
 function ConfidencePill({ score }: { score: number }) {
-  const pct = Math.round(score * 100)
+  const pct = Math.round(score * 100);
   const color =
     pct >= 60
-      ? 'bg-emerald-50 text-emerald-700'
+      ? "bg-emerald-50 text-emerald-700"
       : pct >= 35
-      ? 'bg-amber-50 text-amber-700'
-      : 'bg-neutral-100 text-neutral-500'
+        ? "bg-amber-50 text-amber-700"
+        : "bg-neutral-100 text-neutral-500";
   return (
-    <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold', color)}>
+    <span
+      className={cn(
+        "shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold",
+        color,
+      )}
+    >
       {pct}%
     </span>
-  )
+  );
 }
 
 // ─── Search result card in the left sidebar ───────────────────────────────────
@@ -70,30 +94,34 @@ function ResultCard({
   query,
   onClick,
 }: {
-  result: SearchResult
-  active: boolean
-  query: string
-  onClick: () => void
+  result: SearchResult;
+  active: boolean;
+  query: string;
+  onClick: () => void;
 }) {
   // Use first meaningful sentence of content as snippet, not the title
   const snippet = useMemo(() => {
-    const text = result.content.replace(/\s+/g, ' ').trim()
+    const text = result.content.replace(/\s+/g, " ").trim();
     // Skip content that just repeats the title
-    const clean = text.startsWith(result.title.slice(0, 40)) ? text.slice(result.title.length).trim() : text
-    const excerpt = clean.slice(0, 160)
+    const clean = text.startsWith(result.title.slice(0, 40))
+      ? text.slice(result.title.length).trim()
+      : text;
+    const excerpt = clean.slice(0, 160);
     // Try to end on a sentence
-    const dot = excerpt.lastIndexOf('. ')
-    return dot > 40 ? excerpt.slice(0, dot + 1) : (excerpt + (clean.length > 160 ? '…' : ''))
-  }, [result])
+    const dot = excerpt.lastIndexOf(". ");
+    return dot > 40
+      ? excerpt.slice(0, dot + 1)
+      : excerpt + (clean.length > 160 ? "…" : "");
+  }, [result]);
 
   return (
     <button
       onClick={onClick}
       className={cn(
-        'w-full cursor-pointer rounded-xl px-4 py-3.5 text-left transition-all border',
+        "w-full cursor-pointer rounded-xl px-4 py-3.5 text-left transition-all border",
         active
-          ? 'bg-white border-primary-300 shadow-[0_2px_8px_rgba(99,102,241,0.12)]'
-          : 'bg-transparent border-transparent hover:bg-[#EAEAE8]/50 hover:border-[#EAEAE8]'
+          ? "bg-white border-primary-300 shadow-[0_2px_8px_rgba(99,102,241,0.12)]"
+          : "bg-transparent border-transparent hover:bg-[#EAEAE8]/50 hover:border-[#EAEAE8]",
       )}
     >
       <div className="flex items-start justify-between gap-2 mb-1.5">
@@ -113,7 +141,7 @@ function ResultCard({
         </p>
       )}
     </button>
-  )
+  );
 }
 
 // ─── AI Insights panel ────────────────────────────────────────────────────────
@@ -124,18 +152,18 @@ function InsightsPanel({
   onConceptClick,
   onSectionClick,
 }: {
-  semanticContext: SemanticContextResponse | null
-  loading: boolean
-  query: string
-  onConceptClick: (c: string) => void
-  onSectionClick: (s: SemanticRelatedSection) => void
+  semanticContext: SemanticContextResponse | null;
+  loading: boolean;
+  query: string;
+  onConceptClick: (c: string) => void;
+  onSectionClick: (s: SemanticRelatedSection) => void;
 }) {
   if (loading) {
     return (
       <div className="py-12 flex justify-center">
         <LoadingSpinner size="sm" label="Analyzing context..." />
       </div>
-    )
+    );
   }
 
   if (!semanticContext) {
@@ -145,7 +173,7 @@ function InsightsPanel({
           Select a search result to explore its semantic connections.
         </p>
       </div>
-    )
+    );
   }
 
   return (
@@ -163,8 +191,12 @@ function InsightsPanel({
             <div className="mt-3 flex flex-wrap gap-1 text-[10px] font-mono">
               {semanticContext.breadcrumb.slice(-3).map((b, i, arr) => (
                 <span key={i} className="flex items-center gap-1">
-                  <span className="rounded bg-primary-100 px-1.5 py-0.5 text-primary-700">{b}</span>
-                  {i < arr.length - 1 && <span className="text-neutral-300">›</span>}
+                  <span className="rounded bg-primary-100 px-1.5 py-0.5 text-primary-700">
+                    {b}
+                  </span>
+                  {i < arr.length - 1 && (
+                    <span className="text-neutral-300">›</span>
+                  )}
                 </span>
               ))}
             </div>
@@ -217,7 +249,9 @@ function InsightsPanel({
                   </p>
                 )}
                 {sec.sourceLocation && (
-                  <p className="mt-1.5 text-[10px] font-mono text-primary-500">{sec.sourceLocation}</p>
+                  <p className="mt-1.5 text-[10px] font-mono text-primary-500">
+                    {sec.sourceLocation}
+                  </p>
                 )}
               </div>
             ))}
@@ -225,171 +259,295 @@ function InsightsPanel({
         </div>
       )}
     </div>
-  )
+  );
 }
 
 // ─── Main ViewerPage ──────────────────────────────────────────────────────────
 export function ViewerPage() {
-  const { documentId, nodeId } = useParams<{ documentId: string; nodeId: string }>()
-  const navigate = useNavigate()
-  const state = useLocation().state as LocationState | null
-  const [outline, setOutline] = useState<DocumentOutline | undefined>(state?.outline)
-  const [mobilePane, setMobilePane] = useState<'source' | 'search'>('source')
-  const [query, setQuery] = useState(state?.query || '')
-  const [assistantSearch, setAssistantSearch] = useState<{query: string; results: SearchResult[]} | null>(state?.results && state.query ? {query: state.query, results: state.results} : null)
-  const [results, setResults] = useState<SearchResult[]>(state?.results || [])
-  const [activeResult, setActiveResult] = useState<SearchResult | null>(null)
-  const [loading, setLoading] = useState(!state?.outline)
-  const [searching, setSearching] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { documentId, nodeId } = useParams<{
+    documentId: string;
+    nodeId: string;
+  }>();
+  const navigate = useNavigate();
+  const state = useLocation().state as LocationState | null;
+  const [outline, setOutline] = useState<DocumentOutline | undefined>(
+    state?.outline,
+  );
+  const [mobilePane, setMobilePane] = useState<"source" | "search">("source");
+  const [query, setQuery] = useState(state?.query || "");
+  const [assistantSearch, setAssistantSearch] = useState<{
+    query: string;
+    results: SearchResult[];
+  } | null>(
+    state?.results && state.query
+      ? { query: state.query, results: state.results }
+      : null,
+  );
+  const [results, setResults] = useState<SearchResult[]>(state?.results || []);
+  const [activeResult, setActiveResult] = useState<SearchResult | null>(null);
+  const [loading, setLoading] = useState(!state?.outline);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const [semanticContext, setSemanticContext] = useState<SemanticContextResponse | null>(null)
-  const [loadingContext, setLoadingContext] = useState(false)
+  const [semanticContext, setSemanticContext] =
+    useState<SemanticContextResponse | null>(null);
+  const [loadingContext, setLoadingContext] = useState(false);
 
-  const [searchError, setSearchError] = useState('')
-  const [goal, setGoal] = useState(state?.goal || '')
-  const [path, setPath] = useState<NavigationStep[]>(state?.path || [])
-  const [routes, setRoutes] = useState<NavigationRoute[]>(state?.routes || [])
-  const [routeIndex, setRouteIndex] = useState(0)
-  const [mode, setMode] = useState(state?.mode || 'hybrid')
+  const [searchError, setSearchError] = useState("");
+  const [goal, setGoal] = useState(state?.goal || "");
+  const [path, setPath] = useState<NavigationStep[]>(state?.path || []);
+  const [routes, setRoutes] = useState<NavigationRoute[]>(state?.routes || []);
+  const [routeIndex, setRouteIndex] = useState(0);
+  const [mode, setMode] = useState(state?.mode || "hybrid");
 
   const loadOutline = useCallback(async () => {
-    if (!documentId || outline) return
-    try { setOutline(await api.getOutline(documentId)) }
-    catch (err) { setError(err instanceof Error ? err.message : 'Could not open this source') }
-    finally { setLoading(false) }
-  }, [documentId, outline])
-  useEffect(() => { loadOutline() }, [loadOutline])
+    if (!documentId || outline) return;
+    try {
+      setOutline(await api.getOutline(documentId));
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not open this source",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [documentId, outline]);
+  useEffect(() => {
+    loadOutline();
+  }, [loadOutline]);
 
   useEffect(() => {
-    if (!outline || !nodeId) return
-    const index = outline.nodes.findIndex(node => node.id === nodeId)
-    const section = outline.nodes[index]
-    if (!section) return
+    if (!outline || !nodeId) return;
+    const index = outline.nodes.findIndex((node) => node.id === nodeId);
+    const section = outline.nodes[index];
+    if (!section) return;
     setActiveResult({
-      ...section, path: [outline.title, section.title], confidence: 0, semanticScore: 0,
-      keywordScore: 0, structuralScore: 0, contextCompleteness: 0,
-      breadcrumb: [outline.title], contextBefore: outline.nodes[index - 1]?.content ?? null,
+      ...section,
+      path: [outline.title, section.title],
+      confidence: 0,
+      semanticScore: 0,
+      keywordScore: 0,
+      structuralScore: 0,
+      contextCompleteness: 0,
+      breadcrumb: [outline.title],
+      contextBefore: outline.nodes[index - 1]?.content ?? null,
       contextAfter: outline.nodes[index + 1]?.content ?? null,
-    })
-  }, [outline, nodeId])
+    });
+  }, [outline, nodeId]);
   function goTo(id: string, showSource = true) {
-    if (showSource) setMobilePane('source')
-    navigate('/viewer/' + documentId + '/' + id, {state: {outline, query, returnTo: state?.returnTo}})
+    if (showSource) setMobilePane("source");
+    navigate("/viewer/" + documentId + "/" + id, {
+      state: { outline, query, returnTo: state?.returnTo },
+    });
   }
 
   // Fetch semantic context when active section changes
   useEffect(() => {
-    if (!documentId || !activeResult) return
-    let mounted = true
-    setLoadingContext(true)
-    api.getSemanticContext(documentId, activeResult.id)
-      .then((data) => { if (mounted) setSemanticContext(data) })
-      .catch(() => { if (mounted) setSemanticContext(null) })
-      .finally(() => { if (mounted) setLoadingContext(false) })
-    return () => { mounted = false }
-  }, [documentId, activeResult])
+    if (!documentId || !activeResult) return;
+    let mounted = true;
+    setLoadingContext(true);
+    api
+      .getSemanticContext(documentId, activeResult.id)
+      .then((data) => {
+        if (mounted) setSemanticContext(data);
+      })
+      .catch(() => {
+        if (mounted) setSemanticContext(null);
+      })
+      .finally(() => {
+        if (mounted) setLoadingContext(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [documentId, activeResult]);
 
   const search = async (text = query) => {
-    if (!documentId || !text.trim() && (!goal.trim() || mode !== 'hybrid')) return
-    setSearching(true)
-    setSearchError('')
-    setPath([])
-    setRoutes([])
-    setRouteIndex(0)
+    if (!documentId || (!text.trim() && (!goal.trim() || mode !== "hybrid")))
+      return;
+    setSearching(true);
+    setSearchError("");
+    setPath([]);
+    setRoutes([]);
+    setRouteIndex(0);
     try {
-      const response = await api.search(documentId, text.trim() || goal.trim(), 10, goal.trim() || undefined, activeResult?.id, mode)
-      setResults(response.results)
-      setAssistantSearch({query: text.trim() || goal.trim(), results: response.results})
-      setPath(response.navigationPath)
-      setRoutes(response.navigationRoutes || [])
-      if (response.results[0] && (mode !== 'hybrid' || !goal.trim())) goTo(response.results[0].id, false)
+      const response = await api.search(
+        documentId,
+        text.trim() || goal.trim(),
+        10,
+        goal.trim() || undefined,
+        activeResult?.id,
+        mode,
+      );
+      setResults(response.results);
+      setAssistantSearch({
+        query: text.trim() || goal.trim(),
+        results: response.results,
+      });
+      setPath(response.navigationPath);
+      setRoutes(response.navigationRoutes || []);
+      if (response.results[0] && (mode !== "hybrid" || !goal.trim()))
+        goTo(response.results[0].id, false);
     } catch (error) {
-      setSearchError(error instanceof Error ? error.message : 'Search failed.')
+      setSearchError(error instanceof Error ? error.message : "Search failed.");
     } finally {
-      setSearching(false)
+      setSearching(false);
     }
-  }
+  };
 
   const handleConceptClick = (concept: string) => {
-    setQuery(concept)
-    void search(concept)
-  }
-  const handleSelectRelatedSection = (section: SemanticRelatedSection) => goTo(section.id)
+    setQuery(concept);
+    void search(concept);
+  };
+  const handleSelectRelatedSection = (section: SemanticRelatedSection) =>
+    goTo(section.id);
 
-  const cachedPdf = outline?.sourceType === "pdf" && documentId ? preloadedSource("/api/source/" + documentId) : undefined
-  const [preloadedPdf, setPreloadedPdf] = useState<{documentId: string; url: string}>()
+  const cachedPdf =
+    outline?.sourceType === "pdf" && documentId
+      ? preloadedSource("/api/source/" + documentId)
+      : undefined;
+  const [preloadedPdf, setPreloadedPdf] = useState<{
+    documentId: string;
+    url: string;
+  }>();
   useEffect(() => {
-    if (!documentId || outline?.sourceType !== 'pdf') return
-    if (!cachedPdf) return
-    let active = true
-    let url: string | undefined
-    void cachedPdf.then(blob => {
-      if (!active) return
-      url = URL.createObjectURL(new Blob([blob], {type: 'application/pdf'}))
-      setPreloadedPdf({documentId, url})
-    }).catch(() => {
-      if (active) setPreloadedPdf({documentId, url: '/api/source/' + documentId})
-    })
+    if (!documentId || outline?.sourceType !== "pdf") return;
+    if (!cachedPdf) return;
+    let active = true;
+    let url: string | undefined;
+    void cachedPdf
+      .then((blob) => {
+        if (!active) return;
+        url = URL.createObjectURL(
+          new Blob([blob], { type: "application/pdf" }),
+        );
+        setPreloadedPdf({ documentId, url });
+      })
+      .catch(() => {
+        if (active)
+          setPreloadedPdf({ documentId, url: "/api/source/" + documentId });
+      });
     return () => {
-      active = false
-      if (url) URL.revokeObjectURL(url)
-      setPreloadedPdf(undefined)
-    }
-  }, [documentId, outline?.sourceType, cachedPdf])
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+      setPreloadedPdf(undefined);
+    };
+  }, [documentId, outline?.sourceType, cachedPdf]);
 
   const backLink = (
-    <Link to={state?.returnTo || '/'} className="inline-flex min-h-11 w-fit md:min-h-9 items-center gap-2 rounded-lg border border-[#EAEAE8] bg-white px-3 text-sm font-medium text-neutral-700 hover:border-primary-300 hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <Link
+      to={state?.returnTo || "/"}
+      className="inline-flex min-h-11 w-fit md:min-h-9 items-center gap-2 rounded-lg border border-[#EAEAE8] bg-white px-3 text-sm font-medium text-neutral-700 hover:border-primary-300 hover:text-primary-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
+    >
+      <svg
+        aria-hidden="true"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
         <path d="m12 19-7-7 7-7M5 12h14" />
       </svg>
       Back
     </Link>
-  )
+  );
 
-  if (loading || error || !outline || !documentId) return (
-    <main className="p-5">
-      {backLink}
-      {loading ? <div className="flex justify-center py-24"><LoadingSpinner size="lg" label="Opening source..." /></div>
-        : <ErrorState message={error || 'Source not found'} onRetry={loadOutline} />}
-    </main>
-  )
+  if (loading || error || !outline || !documentId)
+    return (
+      <main className="p-5">
+        {backLink}
+        {loading ? (
+          <div className="flex justify-center py-24">
+            <LoadingSpinner size="lg" label="Opening source..." />
+          </div>
+        ) : (
+          <ErrorState
+            message={error || "Source not found"}
+            onRetry={loadOutline}
+          />
+        )}
+      </main>
+    );
 
-  const isDocx = outline.sourceType === 'document' && /\.docx$/i.test(outline.title)
-  const isPdf = outline.sourceType === 'pdf'
-  const isUploadedDocument = outline.sourceType === 'document'
-  const page = activeResult?.sourceLocation?.match(/Page\s+(\d+)/i)?.[1]
-  const pdfSource = preloadedPdf?.documentId === documentId ? preloadedPdf.url : `/api/source/${documentId}`
-  const sourceUrl = pdfSource + (page ? `#page=${page}` : '')
+  const isDocx =
+    outline.sourceType === "document" && /\.docx$/i.test(outline.title);
+  const isPdf = outline.sourceType === "pdf";
+  const isUploadedDocument = outline.sourceType === "document";
+  const page = activeResult?.sourceLocation?.match(/Page\s+(\d+)/i)?.[1];
+  const pdfSource =
+    preloadedPdf?.documentId === documentId
+      ? preloadedPdf.url
+      : `/api/source/${documentId}`;
+  const sourceUrl = pdfSource + (page ? `#page=${page}` : "");
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-neutral-100">
-      <nav aria-label="Reader controls" className="flex shrink-0 items-center gap-2 border-b border-neutral-200 bg-white px-2 py-1 md:hidden">
+      <nav
+        aria-label="Reader controls"
+        className="flex shrink-0 items-center gap-2 border-b border-neutral-200 bg-white px-2 py-1 md:hidden"
+      >
         {backLink}
         <div className="flex min-w-0 flex-1 rounded-lg bg-neutral-100 p-0.5">
-          {(['source', 'search'] as const).map(pane => (
-            <button key={pane} type="button" aria-pressed={mobilePane === pane}
+          {(["source", "search"] as const).map((pane) => (
+            <button
+              key={pane}
+              type="button"
+              aria-pressed={mobilePane === pane}
               onClick={() => setMobilePane(pane)}
-              className={cn('min-h-11 flex-1 rounded-md px-2 text-sm font-medium', mobilePane === pane && 'bg-white text-primary-700 shadow-sm')}>
-              {pane === 'source' ? 'Source' : 'Search'}
+              className={cn(
+                "min-h-11 flex-1 rounded-md px-2 text-sm font-medium",
+                mobilePane === pane && "bg-white text-primary-700 shadow-sm",
+              )}
+            >
+              {pane === "source" ? "Source" : "Search"}
             </button>
           ))}
         </div>
-        {isPdf && <a href={sourceUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 shrink-0 items-center px-2 text-sm font-medium text-primary-700">Open PDF</a>}
+        {isPdf && (
+          <a
+            href={sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-11 shrink-0 items-center px-2 text-sm font-medium text-primary-700"
+          >
+            Open PDF
+          </a>
+        )}
       </nav>
       <div className="flex min-h-0 flex-1">
         {/* ── Left: search + results ── */}
-        <aside className={cn("z-10 w-full flex-col overflow-y-auto bg-[#F7F7F5] pb-20 md:flex md:w-[38%] md:max-w-[360px] md:shrink-0 md:border-r md:border-[#EAEAE8] md:pb-0", mobilePane === "search" ? "flex" : "hidden")}>
+        <aside
+          className={cn(
+            "z-10 w-full flex-col overflow-y-auto bg-[#F7F7F5] pb-20 md:flex md:w-[38%] md:max-w-[360px] md:shrink-0 md:border-r md:border-[#EAEAE8] md:pb-0",
+            mobilePane === "search" ? "flex" : "hidden",
+          )}
+        >
           <div className="border-b border-[#EAEAE8] p-5">
             <div className="mb-4 hidden md:block">{backLink}</div>
             <div className="mb-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-[15px] font-semibold text-[#111111]">{outline.title}</p>
+                <p className="truncate text-[15px] font-semibold text-[#111111]">
+                  {outline.title}
+                </p>
                 <p className="mt-0.5 text-[12px] text-[#6B6B67]">
-                  {isPdf ? 'PDF document' : isUploadedDocument ? 'Uploaded document' : 'Website source'}
+                  {isPdf
+                    ? "PDF document"
+                    : isUploadedDocument
+                      ? "Uploaded document"
+                      : "Website source"}
                 </p>
               </div>
-              <Badge variant="info" size="sm" className="bg-primary-50 text-primary-700 border-primary-200">Source</Badge>
+              <Badge
+                variant="info"
+                size="sm"
+                className="bg-primary-50 text-primary-700 border-primary-200"
+              >
+                Source
+              </Badge>
             </div>
             <div className="flex gap-2">
               <div className="min-w-0 flex-1">
@@ -397,12 +555,18 @@ export function ViewerPage() {
                   placeholder="Search semantic meaning..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && search()}
+                  onKeyDown={(e) => e.key === "Enter" && search()}
                   disabled={searching}
                   className="bg-white border-[#EAEAE8] focus:border-primary-500 focus:ring-primary-500 rounded-lg text-sm"
                 />
               </div>
-              <Button size="sm" onClick={() => void search()} loading={searching} disabled={!query.trim() && (mode !== 'hybrid' || !goal.trim())} className="bg-primary-600 hover:bg-primary-700 text-white rounded-lg px-4">
+              <Button
+                size="sm"
+                onClick={() => void search()}
+                loading={searching}
+                disabled={!query.trim() && (mode !== "hybrid" || !goal.trim())}
+                className="bg-primary-600 hover:bg-primary-700 text-white rounded-lg px-4"
+              >
                 Search
               </Button>
             </div>
@@ -411,36 +575,99 @@ export function ViewerPage() {
             </p>
           </div>
 
-          {mode === 'hybrid' && <label className="mx-5 my-2 block text-sm font-medium">
-            Reading goal
-            <Input value={goal} onChange={event => setGoal(event.target.value)} placeholder="Where do you want to get to?" />
-          </label>}
-          {path.length > 0 && <details open className="mx-5 mb-2 rounded border p-2 text-sm">
-            <summary className="cursor-pointer font-semibold">Reading path · {path.length} passages</summary>
-            {routes.length > 1 && <label className="my-2 block">Route and destination
-              <select className="w-full rounded border p-1" value={routeIndex} onChange={event => {
-                const index = Number(event.target.value)
-                setRouteIndex(index)
-                setPath(routes[index].steps)
-              }}>
-                {routes.map((route, index) => <option key={route.targetId + (route.label || '')} value={index}>{route.label ? route.label + ' · ' : ''}{route.targetTitle} · {route.sourceLocation}</option>)}
-              </select>
-            </label>}
-            <ol className="list-decimal pl-5 max-h-40 overflow-auto">
-              {path.map(step => <li key={step.nodeId} className={step.nodeId === activeResult?.id ? 'font-semibold text-primary-700' : ''}><button className="text-left underline" onClick={() => goTo(step.nodeId)}>{step.title}</button> <span>{step.reason}</span></li>)}
-            </ol>
-          </details>}
-          {searchError && <p role="alert" className="px-5 text-sm text-red-700">{searchError}</p>}
+          {mode === "hybrid" && (
+            <label className="mx-5 my-2 block text-sm font-medium">
+              Reading goal
+              <Input
+                value={goal}
+                onChange={(event) => setGoal(event.target.value)}
+                placeholder="Where do you want to get to?"
+              />
+            </label>
+          )}
+          {path.length > 0 && (
+            <details open className="mx-5 mb-2 rounded border p-2 text-sm">
+              <summary className="cursor-pointer font-semibold">
+                Reading path · {path.length} passages
+              </summary>
+              {routes.length > 1 && (
+                <label className="my-2 block">
+                  Route and destination
+                  <select
+                    className="w-full rounded border p-1"
+                    value={routeIndex}
+                    onChange={(event) => {
+                      const index = Number(event.target.value);
+                      setRouteIndex(index);
+                      setPath(routes[index].steps);
+                    }}
+                  >
+                    {routes.map((route, index) => (
+                      <option
+                        key={route.targetId + (route.label || "")}
+                        value={index}
+                      >
+                        {route.label ? route.label + " · " : ""}
+                        {route.targetTitle} · {route.sourceLocation}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <ol className="list-decimal pl-5 max-h-40 overflow-auto">
+                {path.map((step) => (
+                  <li
+                    key={step.nodeId}
+                    className={
+                      step.nodeId === activeResult?.id
+                        ? "font-semibold text-primary-700"
+                        : ""
+                    }
+                  >
+                    <button
+                      className="text-left underline"
+                      onClick={() => goTo(step.nodeId)}
+                    >
+                      {step.title}
+                    </button>{" "}
+                    <span>{step.reason}</span>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+          {searchError && (
+            <p role="alert" className="px-5 text-sm text-red-700">
+              {searchError}
+            </p>
+          )}
           <label className="mx-5 my-2 block text-sm font-medium">
             Search mode
             <span className="relative mt-1 block">
-              <select className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-[#EAEAE8] bg-white py-2 pl-3 pr-9 text-sm text-neutral-800 hover:border-primary-300 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500" value={mode} onChange={event => setMode(event.target.value)}>
+              <select
+                className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-[#EAEAE8] bg-white py-2 pl-3 pr-9 text-sm text-neutral-800 hover:border-primary-300 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                value={mode}
+                onChange={(event) => setMode(event.target.value)}
+              >
                 <option value="hybrid">Guided hybrid</option>
                 <option value="semantic">Semantic</option>
                 <option value="keyword">Keyword</option>
               </select>
-              <svg aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500" width="16" height="16" viewBox="0 0 20 20" fill="none">
-                <path d="m5 8 5 5 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              <svg
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500"
+                width="16"
+                height="16"
+                viewBox="0 0 20 20"
+                fill="none"
+              >
+                <path
+                  d="m5 8 5 5 5-5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
             </span>
           </label>
@@ -448,7 +675,8 @@ export function ViewerPage() {
             {results.length === 0 ? (
               <div className="px-4 py-8 text-center">
                 <p className="text-sm leading-6 text-[#6B6B67]">
-                  Search for a concept, phrase, or question. The system finds meaning, not just keywords.
+                  Search for a concept, phrase, or question. The system finds
+                  meaning, not just keywords.
                 </p>
               </div>
             ) : (
@@ -473,49 +701,116 @@ export function ViewerPage() {
         </aside>
 
         {/* ── Center: document viewer ── */}
-        <main className={cn("relative min-w-0 flex-1 bg-white md:block", mobilePane === "source" ? "block" : "hidden")}>
-          {!isPdf && <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-3 backdrop-blur-md md:px-6">
-            <div className="min-w-0 flex items-center gap-3">
-              <span className="text-[13px] font-medium text-[#6B6B67]">{isDocx ? 'Word Document' : isUploadedDocument ? 'Document Viewer' : 'Website Viewer'}</span>
-              {activeResult && (
-                <>
-                  <div className="h-4 w-px bg-[#EAEAE8]" />
-                  <span className="text-[13px] font-medium text-primary-600 truncate max-w-[400px]">
-                    Match: {activeResult.title}
-                  </span>
-                </>
+        <main
+          className={cn(
+            "relative min-w-0 flex-1 bg-white md:block",
+            mobilePane === "source" ? "block" : "hidden",
+          )}
+        >
+          {!isPdf && (
+            <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-3 backdrop-blur-md md:px-6">
+              <div className="min-w-0 flex items-center gap-3">
+                <span className="text-[13px] font-medium text-[#6B6B67]">
+                  {isDocx
+                    ? "Word Document"
+                    : isUploadedDocument
+                      ? "Document Viewer"
+                      : "Website Viewer"}
+                </span>
+                {activeResult && (
+                  <>
+                    <div className="h-4 w-px bg-[#EAEAE8]" />
+                    <span className="text-[13px] font-medium text-primary-600 truncate max-w-[400px]">
+                      Match: {activeResult.title}
+                    </span>
+                  </>
+                )}
+              </div>
+              {isDocx && (
+                <a
+                  href={"/api/docx/" + documentId}
+                  download={outline.title}
+                  className="text-sm underline"
+                >
+                  Download original
+                </a>
+              )}
+              {!isPdf && !isUploadedDocument && (
+                <a
+                  href={outline.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 rounded-lg border border-[#EAEAE8] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111111] shadow-sm hover:border-primary-300 hover:text-primary-600 transition-colors"
+                >
+                  Open Original
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                    <path
+                      d="M2.5 9.5L9.5 2.5M9.5 2.5H4.5M9.5 2.5V7.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </a>
               )}
             </div>
-            {isDocx && <a href={'/api/docx/' + documentId} download={outline.title} className="text-sm underline">Download original</a>}
-            {!isPdf && !isUploadedDocument && (
-              <a
-                href={outline.url}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-1.5 rounded-lg border border-[#EAEAE8] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111111] shadow-sm hover:border-primary-300 hover:text-primary-600 transition-colors"
-              >
-                Open Original
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 9.5L9.5 2.5M9.5 2.5H4.5M9.5 2.5V7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-              </a>
-            )}
-          </div>}
+          )}
 
-          {isPdf && activeResult && <div className="absolute bottom-20 left-3 right-3 md:bottom-4 md:left-4 md:right-4 z-10 rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
-            <strong>{activeResult.sourceLocation}</strong>
-            <p className="line-clamp-3"><HighlightedText text={activeResult.content} query={query} /></p>
-          </div>}
-          {isPdf ? (cachedPdf && preloadedPdf?.documentId !== documentId ?
-            <div className="pt-20 text-center"><LoadingSpinner label="Opening preloaded PDF…" /></div> : <iframe key={sourceUrl} title={outline.title} src={sourceUrl}
-            className="block h-full w-full border-0 bg-white" />) :
-            isDocx ? <DocxReader key={documentId} documentId={documentId} title={outline.title} passage={activeResult} /> :
-            <SourceReader key={documentId} documentId={documentId} title={outline.title}
-              locator={activeResult?.sourceLocation} />}
+          {isPdf && activeResult && (
+            <div className="absolute bottom-20 left-3 right-3 md:bottom-4 md:left-4 md:right-4 z-10 rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
+              <strong>{activeResult.sourceLocation}</strong>
+              <p className="line-clamp-3">
+                <HighlightedText text={activeResult.content} query={query} />
+              </p>
+            </div>
+          )}
+          {isPdf ? (
+            cachedPdf && preloadedPdf?.documentId !== documentId ? (
+              <div className="pt-20 text-center">
+                <LoadingSpinner label="Opening preloaded PDF…" />
+              </div>
+            ) : (
+              <iframe
+                key={sourceUrl}
+                title={outline.title}
+                src={sourceUrl}
+                className="block h-full w-full border-0 bg-white"
+              />
+            )
+          ) : isDocx ? (
+            <DocxReader
+              key={documentId}
+              documentId={documentId}
+              title={outline.title}
+              passage={activeResult}
+            />
+          ) : (
+            <SourceReader
+              key={documentId}
+              documentId={documentId}
+              title={outline.title}
+              locator={activeResult?.sourceLocation}
+            />
+          )}
         </main>
 
-        <ReaderAssistant key={documentId} documentId={documentId} search={assistantSearch} onJump={goTo}
-          explore={<InsightsPanel semanticContext={semanticContext} loading={loadingContext}
-            query={query} onConceptClick={handleConceptClick} onSectionClick={handleSelectRelatedSection} />} />
+        <ReaderAssistant
+          key={documentId}
+          documentId={documentId}
+          search={assistantSearch}
+          onJump={goTo}
+          explore={
+            <InsightsPanel
+              semanticContext={semanticContext}
+              loading={loadingContext}
+              query={query}
+              onConceptClick={handleConceptClick}
+              onSectionClick={handleSelectRelatedSection}
+            />
+          }
+        />
       </div>
     </div>
-  )
+  );
 }
