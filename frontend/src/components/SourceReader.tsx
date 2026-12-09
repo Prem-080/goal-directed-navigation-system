@@ -1,3 +1,4 @@
+import { preloadedSource } from '../api/preload'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 const styles = `body{font:16px/1.65 system-ui;color:#202124;margin:0 auto;padding:32px;max-width:54rem;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #c9ccd1;padding:.5em;vertical-align:top}td p{margin:0}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1em}pre{white-space:pre-wrap} [data-active]{background:#fff1bd;outline:2px solid #edb23e;scroll-margin:16px}`
@@ -10,12 +11,15 @@ export function SourceReader({ documentId, title, locator }: { documentId: strin
     const abort = new AbortController()
     setHtml('')
     setError('')
-    fetch('/api/preview/' + encodeURIComponent(documentId), {signal: abort.signal})
-      .then(async response => {
+    const path = '/api/preview/' + encodeURIComponent(documentId)
+    const cached = preloadedSource(path)
+    const page = cached ? cached.then(async blob => JSON.parse(await blob.text())) :
+      fetch(path, {signal: abort.signal}).then(async response => {
         const body = await response.json()
         if (!response.ok) throw Error(body.detail || 'Could not open the saved source.')
-        if (!abort.signal.aborted) setHtml(body.html)
-      }).catch(reason => {
+        return body
+      })
+    page.then(body => { if (!abort.signal.aborted) setHtml(body.html) }).catch(reason => {
         if (!abort.signal.aborted) setError(reason.message)
       })
     return () => abort.abort()
