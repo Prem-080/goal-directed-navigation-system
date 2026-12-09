@@ -54,3 +54,15 @@ body {
 .highlight-match-active {
   @apply bg-yellow-300 ring-2 ring-yellow-400 rounded px-0.5;
 }
+
+@layer base {
+  a[href], button, summary, [role="button"], [role="link"],
+  input:is([type="button"], [type="submit"], [type="reset"], [type="file"]),
+  input::file-selector-button {
+    cursor: pointer;
+  }
+
+  button:disabled, input:disabled, [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}
