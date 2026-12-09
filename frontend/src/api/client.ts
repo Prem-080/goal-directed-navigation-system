@@ -47,18 +47,44 @@ async function upload<T>(path: string, file: File): Promise<T> {
   return response.json()
 }
 
-export const api = {
-  analyze(url: string): Promise<AnalyzeResponse> {
-    return request('/analyze', {
-      method: 'POST',
-      body: JSON.stringify({ url }),
+export type AnalysisStage = {percent: number; stage: string}
+
+async function track<T>(operation: (job: string) => Promise<{job: string}>, update?: (stage: AnalysisStage) => void) {
+  const job = crypto.randomUUID()
+  await operation(job)
+  const expires = Date.now() + 15 * 60 * 1000
+  let failures = 0
+  while (Date.now() < expires) {
+    const stage = await request<AnalysisStage & {result?: T; error?: string}>('/analysis/' + job, {
+      signal: AbortSignal.timeout(10000),
+    }).catch(error => {
+      if (error instanceof ApiError && error.status < 500 || ++failures >= 4) throw error
+      return undefined
     })
+    if (stage) {
+      failures = 0
+      if (stage.error) throw Error(stage.error)
+      update?.(stage)
+      if (stage.result !== undefined) return stage.result
+    }
+    await new Promise(resolve => window.setTimeout(resolve, 700))
+  }
+  throw Error('Analysis took too long. Try a smaller document.')
+}
+
+export const api = {
+  analyze(url: string, update?: (stage: AnalysisStage) => void): Promise<AnalyzeResponse> {
+    return track<AnalyzeResponse>(job => request('/analyze?job=' + job, {method: 'POST', body: JSON.stringify({url})}), update)
   },
 
-  upload(file: File): Promise<AnalyzeResponse> {
-    return upload('/upload', file)
+  upload(file: File, update?: (stage: AnalysisStage) => void): Promise<AnalyzeResponse> {
+    return track<AnalyzeResponse>(job => upload('/upload?job=' + job, file), update)
   },
 
+  uploadBatch(file: File, update: (stage: AnalysisStage) => void) {
+    return track<{documents: AnalyzeResponse[]; errors: {name: string; message: string}[]}>(job => upload(
+      '/upload?batch=true&job=' + job, file), update)
+  },
   search(documentId: string, query: string, topK = 10, goal?: string, currentNodeId?: string, searchMode = 'hybrid'): Promise<SearchResponse> {
     return request('/search', {
       method: 'POST',
