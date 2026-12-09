@@ -63,6 +63,7 @@ export interface SearchResponse {
 }
 
 export interface NavigationRoute {
+  label?: string
   targetId: string
   targetTitle: string
   sourceLocation: string
