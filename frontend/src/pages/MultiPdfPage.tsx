@@ -125,7 +125,7 @@ export function MultiPdfPage() {
     {!!results.length && <section className="space-y-3">
       <h2 className="font-semibold">Matching passages</h2>
       {results.map(result => <Link key={result.documentId + ':' + result.id}
-        to={`/viewer/${result.documentId}/${result.id}`}
+        to={`/viewer/${result.documentId}/${result.id}`} state={{ returnTo: '/pdfs' }}
         className="block rounded-xl border border-neutral-200 bg-white p-4 hover:border-primary-500">
         <p className="font-medium">{result.documentTitle} · {result.sourceLocation}</p>
         <p className="mt-1 line-clamp-3 text-sm text-neutral-700">{result.content}</p>
