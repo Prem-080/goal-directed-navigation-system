@@ -30,7 +30,10 @@ export function Header() {
           </svg>
           Super Ctrl + F
         </Link>
-        <nav aria-label="Main navigation" className="hidden items-center gap-2 md:flex">
+        <nav
+          aria-label="Main navigation"
+          className="hidden items-center gap-2 md:flex"
+        >
           <NavLink to="/documents" active={isActive("/documents")}>
             All Documents
           </NavLink>
