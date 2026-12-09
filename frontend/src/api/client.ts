@@ -104,6 +104,13 @@ export const api = {
     return request(`/outline/${documentId}`)
   },
 
+  renameDocument(documentId: string, title: string): Promise<{ title: string }> {
+    return request('/documents/' + encodeURIComponent(documentId), {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    })
+  },
+
   async deleteDocument(documentId: string): Promise<void> {
     const response = await fetch(BASE_URL + '/documents/' + encodeURIComponent(documentId), {method: 'DELETE'})
     if (!response.ok) throw new ApiError(response.status, await errorDetail(response))
