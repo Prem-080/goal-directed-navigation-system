@@ -238,7 +238,7 @@ export function HomePage() {
           id="upload-section"
           className="grid scroll-mt-20 gap-6 md:grid-cols-2"
         >
-          <Card className="p-8 space-y-5 bg-white border border-[#EAEAE8] shadow-sm rounded-2xl transition-all hover:border-primary-300">
+          <Card className="p-5 sm:p-8 space-y-5 bg-white border border-[#EAEAE8] shadow-sm rounded-2xl transition-all hover:border-primary-300">
             <div>
               <div className="mb-4 h-10 w-10 rounded-full bg-primary-50 flex items-center justify-center text-primary-600">
                 <svg
@@ -263,8 +263,8 @@ export function HomePage() {
                 Extract semantics from any long-form article or documentation.
               </p>
             </div>
-            <div className="flex gap-3">
-              <div className="flex-1">
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="min-w-0 flex-1">
                 <Input
                   placeholder="https://example.com/article"
                   value={url}
@@ -285,7 +285,7 @@ export function HomePage() {
             </div>
           </Card>
 
-          <Card className="p-8 space-y-5 bg-[#F7F7F5] border border-transparent shadow-sm rounded-2xl transition-all hover:border-[#EAEAE8]">
+          <Card className="p-5 sm:p-8 space-y-5 bg-[#F7F7F5] border border-transparent shadow-sm rounded-2xl transition-all hover:border-[#EAEAE8]">
             <div>
               <div className="mb-4 h-10 w-10 rounded-full bg-white flex items-center justify-center text-[#111111] shadow-sm">
                 <svg
