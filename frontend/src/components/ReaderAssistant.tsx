@@ -1,3 +1,4 @@
+import { cn } from '../utils'
 import { api } from '../api/client'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -115,11 +116,11 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
     })
   }
 
-  return <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex flex-col items-end gap-3 px-4 sm:left-auto sm:right-4">
-    {open && <section aria-label="AI Assistant" className="pointer-events-auto flex h-[min(33rem,72dvh)] w-full flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl sm:w-[26rem] sm:max-w-[calc(100vw-3rem)] sm:resize">
+  return <div className="pointer-events-none fixed inset-x-0 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 sm:bottom-4 flex flex-col items-end gap-3 px-4 sm:left-auto sm:right-4">
+    {open && <section aria-label="AI Assistant" className="pointer-events-auto flex h-[min(33rem,calc(100dvh-2rem))] sm:h-[min(33rem,72dvh)] w-full flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl sm:w-[26rem] sm:max-w-[calc(100vw-3rem)] sm:resize">
       <header className="shrink-0 border-b bg-white px-4 pt-3">
         <div className="flex items-center justify-between"><h2 className="font-semibold">AI Assistant</h2>
-          <button type="button" aria-label="Minimize assistant" onClick={() => setOpen(false)} className="px-2 text-xl">−</button></div>
+          <button type="button" aria-label="Minimize assistant" onClick={() => setOpen(false)} className="min-h-11 min-w-11 text-xl">−</button></div>
         <div className="mt-2 flex gap-4">
           {(['overview', 'explore'] as const).map(item => <button type="button" key={item}
             aria-pressed={tab === item} onClick={() => setTab(item)}
@@ -197,12 +198,12 @@ export function ReaderAssistant({documentId, search, onJump, explore}: {
             }
           }}>
             <input aria-label="Ask a follow-up" placeholder="Ask a follow-up" maxLength={1000} value={question}
-              onChange={event => setQuestion(event.target.value)} className="min-w-0 flex-1 rounded border px-2 py-1 text-sm" />
+              onChange={event => setQuestion(event.target.value)} className="min-h-11 min-w-0 flex-1 rounded border px-2 py-1 text-base sm:text-sm" />
             <button disabled={asking || busy || !question.trim()} className="rounded bg-indigo-700 px-3 py-1 text-sm text-white disabled:opacity-50">{asking ? 'Asking…' : 'Ask'}</button>
           </form>}
     </section>}
     <button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}
-      className="pointer-events-auto rounded-full bg-indigo-700 px-5 py-3 font-semibold text-white shadow-lg">
+      className={cn("pointer-events-auto rounded-full bg-indigo-700 px-5 py-3 font-semibold text-white shadow-lg", open && "hidden sm:block")}>
       <span aria-hidden="true">✦ </span>{open ? 'Minimize' : overview ? 'AI Assistant · Ready' : 'AI Assistant'}
     </button>
   </div>
