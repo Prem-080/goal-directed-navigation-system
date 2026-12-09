@@ -8,14 +8,14 @@ import { ViewerPage } from './pages/ViewerPage'
 export default function App() {
   return (
     <BrowserRouter>
-      <Layout>
-        <Routes>
+      <Routes>
+        <Route element={<Layout />}>
           <Route path="/pdfs" element={<MultiPdfPage />} />
           <Route path="/" element={<HomePage />} />
           <Route path="/search/:documentId" element={<SearchPage />} />
-          <Route path="/viewer/:documentId/:nodeId" element={<ViewerPage />} />
-        </Routes>
-      </Layout>
+        </Route>
+        <Route path="/viewer/:documentId/:nodeId" element={<ViewerPage />} />
+      </Routes>
     </BrowserRouter>
   )
 }
