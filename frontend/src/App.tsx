@@ -10,6 +10,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route element={<Layout />}>
+          <Route path="/documents" element={<HomePage key="documents" documentsOnly />} />
           <Route path="/pdfs" element={<MultiPdfPage />} />
           <Route path="/" element={<HomePage />} />
           <Route path="/search/:documentId" element={<SearchPage />} />
