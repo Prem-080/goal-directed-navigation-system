@@ -1,3 +1,4 @@
+import { preloadedSource } from '../api/preload'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { renderAsync } from 'docx-preview'
 
@@ -41,10 +42,14 @@ export function DocxReader({ documentId, title, passage }: {
     const container = doc?.querySelector('main')
     if (!ready || !container) return
     const abort = new AbortController()
-    fetch('/api/docx/' + encodeURIComponent(documentId), {signal: abort.signal})
-      .then(async response => {
+    const path = '/api/docx/' + encodeURIComponent(documentId)
+    const cached = preloadedSource(path)
+    const source = cached ? cached.then(blob => blob.arrayBuffer()) :
+      fetch(path, {signal: abort.signal}).then(response => {
         if (!response.ok) throw Error('Re-upload the DOCX to open the original document.')
-        const bytes = await response.arrayBuffer()
+        return response.arrayBuffer()
+      })
+    source.then(async bytes => {
         if (abort.signal.aborted) return
         await renderAsync(bytes, container, container, {breakPages: true, renderAltChunks: false, useBase64URL: true})
         if (!abort.signal.aborted) setLoaded(true)
