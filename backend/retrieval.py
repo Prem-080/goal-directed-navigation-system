@@ -32,7 +32,7 @@ def sentence_model():
     return tokenizer, model
 
 
-def embeddings(texts):
+def embeddings(texts, progress=None):
     tokenizer, model = sentence_model()
     vectors = []
     for offset in range(0, len(texts), 16):
@@ -44,6 +44,8 @@ def embeddings(texts):
         mask = inputs["attention_mask"][..., None]
         pooled = (hidden * mask).sum(axis=1) / mask.sum(axis=1)
         vectors.extend((pooled / np.maximum(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-12)).tolist())
+        if progress:
+            progress(len(vectors), len(texts))
     return vectors
 
 
