@@ -64,7 +64,7 @@ export function SearchPage() {
       setSearched(true)
       if (response.results[0]) {
         navigate(`/viewer/${documentId}/${response.results[0].id}`, {
-          state: {outline, query: query.trim(), goal, mode: searchMode, results: response.results,
+          state: {outline, returnTo: `/search/${documentId}`, query: query.trim(), goal, mode: searchMode, results: response.results,
             path: response.navigationPath, routes: response.navigationRoutes},
         })
       }
@@ -78,7 +78,7 @@ export function SearchPage() {
   const handleSelectResult = (nodeId: string) => {
     if (documentId) {
       navigate(`/viewer/${documentId}/${nodeId}`, {
-        state: { outline, query },
+        state: { outline, query, returnTo: `/search/${documentId}` },
       })
     }
   }
