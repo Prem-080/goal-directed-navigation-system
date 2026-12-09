@@ -1,3 +1,4 @@
+import { MobilePdfReader } from "../components/MobilePdfReader";
 import { preloadedSource } from "../api/preload";
 import { ReaderAssistant } from "../components/ReaderAssistant";
 import { DocxReader } from "../components/DocxReader";
@@ -273,6 +274,13 @@ export function ViewerPage() {
   const [outline, setOutline] = useState<DocumentOutline | undefined>(
     state?.outline,
   );
+  const [compactReader, setCompactReader] = useState(() => !window.matchMedia("(min-width: 48rem)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 48rem)");
+    const sync = () => setCompactReader(!media.matches);
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
   const [mobilePane, setMobilePane] = useState<"source" | "search">("source");
   const [query, setQuery] = useState(state?.query || "");
   const [assistantSearch, setAssistantSearch] = useState<{
@@ -474,7 +482,7 @@ export function ViewerPage() {
     );
 
   const isDocx =
-    outline.sourceType === "document" && /\.docx$/i.test(outline.title);
+    outline.sourceType === "document" && /\.docx$/i.test(outline.originalTitle || outline.title);
   const isPdf = outline.sourceType === "pdf";
   const isUploadedDocument = outline.sourceType === "document";
   const page = activeResult?.sourceLocation?.match(/Page\s+(\d+)/i)?.[1];
@@ -729,7 +737,7 @@ export function ViewerPage() {
               {isDocx && (
                 <a
                   href={"/api/docx/" + documentId}
-                  download={outline.title}
+                  download={outline.originalTitle || outline.title}
                   className="text-sm underline"
                 >
                   Download original
@@ -757,7 +765,7 @@ export function ViewerPage() {
             </div>
           )}
 
-          {isPdf && activeResult && (
+          {isPdf && activeResult && !compactReader && (
             <div className="absolute bottom-20 left-3 right-3 md:bottom-4 md:left-4 md:right-4 z-10 rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
               <strong>{activeResult.sourceLocation}</strong>
               <p className="line-clamp-3">
@@ -770,6 +778,8 @@ export function ViewerPage() {
               <div className="pt-20 text-center">
                 <LoadingSpinner label="Opening preloaded PDF…" />
               </div>
+            ) : compactReader ? (
+              <MobilePdfReader key={pdfSource} url={pdfSource} targetPage={Number(page) || 1} />
             ) : (
               <iframe
                 key={sourceUrl}
