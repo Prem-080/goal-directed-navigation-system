@@ -13,7 +13,7 @@ from sqlalchemy import JSON, LargeBinary, String, create_engine, select, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from .ingest import extract, source_preview
-from .retrieval import MODEL_ID, concepts, embeddings, graph, numbered_results, path_steps, rank, tokens
+from .retrieval import MODEL_ID, concepts, embeddings, graph, passage_text, path_steps, rank, reading_paths, tokens
 from .web_source import MAX_BYTES, fetch
 
 BASE = Path(__file__).resolve().parent
@@ -36,7 +36,7 @@ class Document(Base):
     passages: Mapped[list] = mapped_column(JSON)
     concepts: Mapped[list] = mapped_column(JSON)
     edges: Mapped[list] = mapped_column(JSON)
-    vectors: Mapped[list | None] = mapped_column(JSON(none_as_null=True))
+    vectors: Mapped[dict | list | None] = mapped_column(JSON(none_as_null=True))
     original: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
@@ -220,21 +220,18 @@ class Query(BaseModel):
 
 
 def search_values(doc, query, mode, current):
-    exact = numbered_results(doc.passages, query)
-    if exact is not None:
-        return exact
     if mode == "keyword":
         return rank(doc.passages, doc.concepts, query, mode)
     try:
-        if doc.vectors is None:
-            vectors = embeddings([r["title"] + ". " + r["content"] for r in doc.passages])
+        if not isinstance(doc.vectors, dict) or doc.vectors.get("version") != 2:
+            vectors = {"version": 2, "values": embeddings([passage_text(row) for row in doc.passages])}
             with Session(engine) as session, session.begin():
                 session.execute(update(Document).where(Document.id == doc.id).values(vectors=vectors))
             doc.vectors = vectors
         query_vector, = embeddings([query])
     except Exception as error:
         raise HTTPException(503, "MiniLM could not load. See setup instructions or select Keyword search.") from error
-    return rank(doc.passages, doc.concepts, query, mode, doc.vectors, query_vector, current)
+    return rank(doc.passages, doc.concepts, query, mode, doc.vectors["values"], query_vector, current)
 
 
 def load_document(document_id):
@@ -269,9 +266,10 @@ def search(input: Query):
         network = graph(rows, doc.concepts)
         start = current if current is not None else 0
         for target, score, _, _ in goal_hits[:3]:
-            routes.append({"targetId": rows[target]["id"], "targetTitle": rows[target]["title"],
-                           "sourceLocation": rows[target]["sourceLocation"], "score": score,
-                           "steps": path_steps(network, rows, start, target)})
+            for label, steps in reading_paths(network, rows, start, target):
+                routes.append({"targetId": rows[target]["id"], "targetTitle": rows[target]["title"],
+                               "sourceLocation": rows[target]["sourceLocation"], "score": score,
+                               "label": label, "steps": steps})
     return {"query": query, "goal": goal or None, "results": results, "totalResults": len(hits),
             "navigationPath": routes[0]["steps"] if routes else [], "navigationRoutes": routes,
             "goalTerms": list(dict.fromkeys(tokens(goal or query)))[:8]}
