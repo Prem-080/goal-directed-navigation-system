@@ -475,7 +475,8 @@ export function ViewerPage() {
     );
 
   const isDocx =
-    outline.sourceType === "document" && /\.docx$/i.test(outline.originalTitle || outline.title);
+    outline.sourceType === "document" &&
+    /\.docx$/i.test(outline.originalTitle || outline.title);
   const isPdf = outline.sourceType === "pdf";
   const isUploadedDocument = outline.sourceType === "document";
   const page = activeResult?.sourceLocation?.match(/Page\s+(\d+)/i)?.[1];
@@ -772,8 +773,12 @@ export function ViewerPage() {
                 <LoadingSpinner label="Opening preloaded PDF…" />
               </div>
             ) : (
-              <PdfReader key={pdfSource} url={pdfSource} targetPage={Number(page) || 1}
-                targetId={activeResult?.id} />
+              <PdfReader
+                key={pdfSource}
+                url={pdfSource}
+                targetPage={Number(page) || 1}
+                targetId={activeResult?.id}
+              />
             )
           ) : isDocx ? (
             <DocxReader
