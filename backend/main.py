@@ -67,7 +67,8 @@ def require(document_id, source=False):
 
 
 def outline(doc):
-    return {"id": doc.id, "title": doc.title, "url": doc.url, "nodes": doc.passages,
+    return {"id": doc.id, "title": getattr(doc, "display_title", None) or doc.title, "originalTitle": doc.title,
+            "url": doc.url, "nodes": doc.passages,
             "totalNodes": len(doc.passages), "sourceType": doc.kind}
 
 
@@ -216,6 +217,20 @@ def analyze(input: URLRequest, background: BackgroundTasks, job: str | None = No
 @app.get("/api/documents")
 def documents():
     return storage.summaries()
+
+class RenameDocument(BaseModel):
+    title: str = Field(max_length=200)
+
+
+@app.patch("/api/documents/{document_id}")
+def rename_document(document_id: str, payload: RenameDocument):
+    title = payload.title.strip()
+    if not title or any(ord(character) < 32 for character in title):
+        raise HTTPException(422, "Enter a display name on one line.")
+    if not re.fullmatch(r"[a-f0-9]{32}", document_id) or not storage.rename(document_id, title):
+        raise HTTPException(404, "Document not found.")
+    return {"title": title}
+
 
 @app.delete("/api/documents/{document_id}", status_code=204)
 def delete_document(document_id: str):
