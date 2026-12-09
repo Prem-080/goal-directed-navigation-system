@@ -20,13 +20,20 @@ def extract(name, data):
         heading = "Opening"
         for number, item in enumerate(Document(io.BytesIO(data)).iter_inner_content(), 1):
             if hasattr(item, "paragraph_format"):
-                if item.style and item.style.name.startswith("Heading"):
+                if item.style and (item.style.name.startswith("Heading") or item.style.name == "Title"):
                     heading = item.text
                 else:
                     blocks.append((heading, item.text, f"Block {number}"))
             else:
+                headers = []
                 for index, row in enumerate(item.rows, 1):
-                    blocks.append((heading, " | ".join(cell.text for cell in row.cells), f"Table {number}, row {index}"))
+                    cells = [cell.text.strip() for cell in row.cells]
+                    marked_header = bool(row._tr.xpath("./w:trPr/w:tblHeader"))
+                    if marked_header:
+                        headers = cells
+                    fields = [f"{header}: {cell}" for header, cell in zip(headers, cells)
+                              if header and cell and not marked_header]
+                    blocks.append((heading, " | ".join(cells), f"Table {number}, row {index}", fields))
     else:
         source = data.decode("utf-8-sig")
         if suffix in {".html", ".htm"}:
@@ -39,7 +46,15 @@ def extract(name, data):
                 if re.fullmatch(r"h[1-6]", node.name):
                     heading = node.get_text(" ", strip=True)
                 elif not node.select_one("p,li,pre,td,blockquote"):
-                    blocks.append((heading, node.get_text(" ", strip=True), f"HTML block {number}"))
+                    fields = []
+                    if node.name == "td" and (table := node.find_parent("table")):
+                        header_row = table.select_one("thead tr") or table.find("tr")
+                        headers = header_row.find_all("th", recursive=False) if header_row else []
+                        cells = node.parent.find_all(["td", "th"], recursive=False)
+                        column = next((i for i, cell in enumerate(cells) if cell is node), -1)
+                        if 0 <= column < len(headers):
+                            fields.append(headers[column].get_text(" ", strip=True))
+                    blocks.append((heading, node.get_text(" ", strip=True), f"HTML block {number}", fields))
             if not blocks:
                 blocks = [(heading, soup.get_text(" ", strip=True), "HTML body")]
         elif suffix in {".md", ".markdown", ".txt"}:
@@ -55,13 +70,14 @@ def extract(name, data):
             raise ValueError("Use PDF, DOCX, HTML, Markdown or plain text.")
 
     passages = []
-    for title, text, locator in blocks:
+    for title, text, locator, *metadata in blocks:
+        fields = metadata[0] if metadata else []
         words = text.split()
         for start in range(0, len(words), 105):
             passages.append({
                 "id": str(len(passages) + 1), "title": title or "Opening",
                 "content": " ".join(words[start:start + 105]), "sourceLocation": locator,
-                "nodeType": "paragraph", "parentId": None, "level": 1,
+                "structure": fields, "nodeType": "paragraph", "parentId": None, "level": 1,
                 "children": [], "embedding": None,
             })
     if not passages:
