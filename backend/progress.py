@@ -53,8 +53,8 @@ def run(job_id, operation):
         result = operation()
         # Outlines live in the document database. Keep only their IDs here.
         batch = "documents" in result
-        outlines = [entry["outline"] for entry in result["documents"]] if batch else [result["outline"]]
-        set_status(job_id, percent=100, stage="Ready", batch=batch, ids=[o["id"] for o in outlines],
+        entries = result["documents"] if batch else [result]
+        set_status(job_id, percent=100, stage="Ready", batch=batch, items=[(entry["outline"]["id"], entry.get("duplicate", False)) for entry in entries],
                    errors=result.get("errors", []))
     except HTTPException as error:
         set_status(job_id, percent=100, stage="Analysis failed", error=error.detail)
