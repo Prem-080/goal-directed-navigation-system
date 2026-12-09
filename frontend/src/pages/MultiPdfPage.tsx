@@ -43,7 +43,8 @@ export function MultiPdfPage() {
           name: file.name, stage: stage.stage,
           percent: Math.floor((100 * index + stage.percent) / queue.length),
         }))
-        const imported = response.documents.map(({outline}) => ({...outline, sourceType: 'pdf'}))
+        const imported = [...new Map(response.documents.map(({outline}) =>
+          [outline.id, {...outline, sourceType: 'pdf'}])).values()]
         setDocuments(previous => [...imported, ...previous.filter(item => !imported.some(doc => doc.id === item.id))])
         setSelected(previous => [...new Set([...previous, ...imported.map(doc => doc.id)])])
         setErrors(previous => [...previous, ...response.errors.map(item => item.name + ' — ' + item.message)])
