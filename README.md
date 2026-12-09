@@ -46,3 +46,13 @@ The full-stack database defaults to `backend/data/folio.db`. Uploaded PDFs and e
 ## Checks
 
 Run `npm --prefix frontend run build` for type-checking and the production frontend build. Run `node --test tests/*.mjs` for browser-edition retrieval checks.
+
+## MongoDB and multiple PDF search
+
+Set `MONGODB_URI` in the backend environment to use MongoDB. Set `MONGODB_DATABASE` if you need a database name other than `folio`. Keep the connection string in environment secrets. MongoDB stores document metadata and indexes, and GridFS stores the original files. If no URI is configured, the backend opens the existing SQLite database.
+
+To copy a retained SQLite database, point `DATABASE_URL` at that database, set `MONGODB_URI`, and run `python -m backend.migrate_mongodb` before switching the service. This command leaves the SQLite file intact and skips IDs already in MongoDB. It can only copy a database that still exists.
+
+The header link **Search multiple PDFs** opens the batch workspace. Choose PDFs or a ZIP containing up to 12 PDFs, then select which analyzed PDFs to search. A ZIP upload is limited to 20 MB, with up to 80 MB of total expanded PDF content. Each PDF is limited to 20 MB. The importer reads ZIP entries in memory and reports invalid PDFs individually.
+
+Analysis runs in the background and reports extraction, concept discovery, index progress by passage count, and storage. The single-file reader preloads its source before navigation. The hosted deployment uses one backend process, so analysis jobs are tracked in that process and must be submitted again if the service restarts mid-job.
