@@ -45,16 +45,39 @@ export function Header() {
             }
           }}
         >
-          <summary aria-label="Navigation menu" className="flex size-11 cursor-pointer list-none items-center justify-center rounded-lg hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-primary-500 [&::-webkit-details-marker]:hidden">
-            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <summary
+            aria-label="Navigation menu"
+            className="flex size-11 cursor-pointer list-none items-center justify-center rounded-lg hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-primary-500 [&::-webkit-details-marker]:hidden"
+          >
+            <svg
+              aria-hidden="true"
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
               <path d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </summary>
-          <nav aria-label="Mobile navigation" className="absolute right-0 top-full mt-1 grid w-52 max-w-[calc(100vw-1.5rem)] gap-1 rounded-xl border border-neutral-200 bg-white p-2 shadow-lg">
-            <NavLink to="/" active={isActive("/")} onClick={() => menu.current?.removeAttribute("open")}>
+          <nav
+            aria-label="Mobile navigation"
+            className="absolute right-0 top-full mt-1 grid w-52 max-w-[calc(100vw-1.5rem)] gap-1 rounded-xl border border-neutral-200 bg-white p-2 shadow-lg"
+          >
+            <NavLink
+              to="/"
+              active={isActive("/")}
+              onClick={() => menu.current?.removeAttribute("open")}
+            >
               Home
             </NavLink>
-            <NavLink to="/pdfs" active={isActive("/pdfs")} onClick={() => menu.current?.removeAttribute("open")}>
+            <NavLink
+              to="/pdfs"
+              active={isActive("/pdfs")}
+              onClick={() => menu.current?.removeAttribute("open")}
+            >
               Search multiple PDFs
             </NavLink>
           </nav>
