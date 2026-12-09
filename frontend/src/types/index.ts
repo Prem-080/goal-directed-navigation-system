@@ -50,6 +50,7 @@ export interface SearchResult {
 }
 
 export interface AnalyzeResponse {
+  duplicate?: boolean
   outline: DocumentOutline
 }
 
