@@ -30,7 +30,10 @@ export function Header() {
           </svg>
           Super Ctrl + F
         </Link>
-        <nav aria-label="Main navigation" className="hidden md:block">
+        <nav aria-label="Main navigation" className="hidden items-center gap-2 md:flex">
+          <NavLink to="/documents" active={isActive("/documents")}>
+            All Documents
+          </NavLink>
           <NavLink to="/pdfs" active={isActive("/pdfs")}>
             Search multiple PDFs
           </NavLink>
@@ -72,6 +75,13 @@ export function Header() {
               onClick={() => menu.current?.removeAttribute("open")}
             >
               Home
+            </NavLink>
+            <NavLink
+              to="/documents"
+              active={isActive("/documents")}
+              onClick={() => menu.current?.removeAttribute("open")}
+            >
+              All Documents
             </NavLink>
             <NavLink
               to="/pdfs"
