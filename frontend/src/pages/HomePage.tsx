@@ -2,7 +2,7 @@ import { primeReader } from "../api/preload";
 import { AnalysisDialog } from "../components/AnalysisDialog";
 import type { AnalysisProgress } from "../components/AnalysisDialog";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Input } from "../components/Input";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
@@ -16,28 +16,23 @@ const spacesKey = "folio.workspace.spaces";
 
 function loadSpaces(): Space[] {
   try {
-    const entries: unknown = JSON.parse(
-      localStorage.getItem(spacesKey) || "[]",
-    );
+    const entries: unknown = JSON.parse(localStorage.getItem(spacesKey) || "[]");
     if (!Array.isArray(entries)) return [];
-    return entries.filter(
-      (space): space is Space =>
-        typeof space?.id === "string" &&
-        typeof space?.name === "string" &&
-        Array.isArray(space.sources) &&
-        space.sources.every((id: unknown) => typeof id === "string"),
+    return entries.filter((space): space is Space =>
+      typeof space?.id === "string" && typeof space?.name === "string" &&
+      Array.isArray(space.sources) && space.sources.every((id: unknown) => typeof id === "string"),
     );
-  } catch {
-    return [];
-  }
+  } catch { return []; }
 }
 
-export function HomePage({
-  documentsOnly = false,
-}: {
-  documentsOnly?: boolean;
-}) {
+export function HomePage({ documentsOnly = false }: { documentsOnly?: boolean }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  useEffect(() => {
+    if (location.hash === "#upload-section" || location.hash === "#workspace-recents") {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" });
+    }
+  }, [location.hash, location.key]);
   const [params, setParams] = useSearchParams();
   const [spaces, setSpaces] = useState(loadSpaces);
   const [spaceError, setSpaceError] = useState("");
@@ -47,27 +42,38 @@ export function HomePage({
   const [pastedTitle, setPastedTitle] = useState("");
   const [pastedText, setPastedText] = useState("");
   const [filter, setFilter] = useState("");
+  const [searchText, setSearchText] = useState("");
+  const [searchScope, setSearchScope] = useState<"all" | "library">("all");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const searchDialog = useRef<HTMLDialogElement>(null);
+  const returnPath = documentsOnly ? "/documents" : params.get("space") ? `/?space=${params.get("space")}` : "/";
+
+  const openSearch = useCallback(() => {
+    setSearchText("");
+    setSearchScope("all");
+    if (!searchDialog.current?.open) searchDialog.current?.showModal();
+  }, []);
+  useEffect(() => {
+    function handleShortcut(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && !spaceDialog.current?.open) {
+        event.preventDefault();
+        openSearch();
+      }
+    }
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [openSearch]);
   const [kind, setKind] = useState("all");
   const [showAll, setShowAll] = useState(false);
   const [spaceOrder, setSpaceOrder] = useState("newest");
   const [history] = useState<string[]>(() => {
     try {
-      const ids: unknown = JSON.parse(
-        localStorage.getItem("folio.reader.history") || "[]",
-      );
-      return Array.isArray(ids)
-        ? ids.filter((id): id is string => typeof id === "string")
-        : [];
-    } catch {
-      return [];
-    }
+      const ids: unknown = JSON.parse(localStorage.getItem("folio.reader.history") || "[]");
+      return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+    } catch { return []; }
   });
-  const selectedSpace = spaces.find(
-    (space) => space.id === params.get("space"),
-  );
-  const sourceInput = useRef<HTMLInputElement | HTMLTextAreaElement | null>(
-    null,
-  );
+  const selectedSpace = spaces.find((space) => space.id === params.get("space"));
+  const sourceInput = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
   function saveSpaces(next: Space[]) {
     try {
@@ -82,27 +88,15 @@ export function HomePage({
   }
 
   function updateMembership(space: Space, id: string, include: boolean) {
-    saveSpaces(
-      spaces.map((item) =>
-        item.id === space.id
-          ? {
-              ...item,
-              sources: include
-                ? [...new Set([...item.sources, id])]
-                : item.sources.filter((source) => source !== id),
-            }
-          : item,
-      ),
-    );
+    saveSpaces(spaces.map((item) => item.id === space.id
+      ? { ...item, sources: include ? [...new Set([...item.sources, id])] : item.sources.filter((source) => source !== id) }
+      : item));
   }
 
   function openSource(outline: Parameters<typeof primeReader>[0]) {
     if (selectedSpace) updateMembership(selectedSpace, outline.id, true);
     navigate(`/viewer/${outline.id}/overview`, {
-      state: {
-        outline,
-        returnTo: selectedSpace ? `/?space=${selectedSpace.id}` : "/",
-      },
+      state: { outline, returnTo: selectedSpace ? `/?space=${selectedSpace.id}` : "/" },
     });
   }
   const [progress, setProgress] = useState<AnalysisProgress | null>(null);
@@ -121,9 +115,7 @@ export function HomePage({
     null,
   );
   const renameDialog = useRef<HTMLDialogElement>(null);
-  const [renameTarget, setRenameTarget] = useState<DocumentSummary | null>(
-    null,
-  );
+  const [renameTarget, setRenameTarget] = useState<DocumentSummary | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [renaming, setRenaming] = useState(false);
   const [renameError, setRenameError] = useState("");
@@ -212,20 +204,13 @@ export function HomePage({
     setRenaming(true);
     setRenameError("");
     try {
-      const { title } = await api.renameDocument(
-        renameTarget.id,
-        displayName.trim(),
-      );
+      const { title } = await api.renameDocument(renameTarget.id, displayName.trim());
       setDocuments((current) =>
-        current.map((item) =>
-          item.id === renameTarget.id ? { ...item, title } : item,
-        ),
+        current.map((item) => item.id === renameTarget.id ? { ...item, title } : item),
       );
       setRenameTarget(null);
     } catch (error) {
-      setRenameError(
-        error instanceof Error ? error.message : "Could not rename document.",
-      );
+      setRenameError(error instanceof Error ? error.message : "Could not rename document.");
     } finally {
       setRenaming(false);
     }
@@ -250,140 +235,123 @@ export function HomePage({
     }
   }
 
-  const matchingDocuments = documents
-    .filter(
-      (doc) =>
-        (!selectedSpace || selectedSpace.sources.includes(doc.id)) &&
-        (kind === "all" || doc.sourceType === kind) &&
-        doc.title.toLowerCase().includes(filter.trim().toLowerCase()),
-    )
-    .sort((first, second) => {
-      const index = (id: string) =>
-        history.indexOf(id) < 0 ? Infinity : history.indexOf(id);
-      return index(first.id) - index(second.id);
-    });
-  const visibleDocuments =
-    documentsOnly || selectedSpace || showAll
-      ? matchingDocuments
-      : matchingDocuments.slice(0, 8);
-  const sortedSpaces = [...spaces].sort((first, second) =>
-    spaceOrder === "name" ? first.name.localeCompare(second.name) : 0,
-  );
+  const recentDocuments = history.map((id) => documents.find((doc) => doc.id === id))
+    .filter((doc): doc is DocumentSummary => Boolean(doc));
+  const query = searchText.trim().toLowerCase();
+  const searchDocuments = (query || searchScope === "library" || !recentDocuments.length ? documents : recentDocuments)
+    .filter((doc) => doc.title.toLowerCase().includes(query));
+  const searchSpaces = query && searchScope === "all"
+    ? spaces.filter((space) => space.name.toLowerCase().includes(query)) : [];
+  const matchingDocuments = documents.filter((doc) =>
+    (!selectedSpace || selectedSpace.sources.includes(doc.id)) &&
+    (kind === "all" || doc.sourceType === kind) &&
+    doc.title.toLowerCase().includes(filter.trim().toLowerCase()),
+  ).sort((first, second) => {
+    const index = (id: string) => history.indexOf(id) < 0 ? Infinity : history.indexOf(id);
+    return index(first.id) - index(second.id);
+  });
+  const visibleDocuments = documentsOnly || selectedSpace || showAll
+    ? matchingDocuments : matchingDocuments.slice(0, 8);
+  const sortedSpaces = [...spaces].sort((first, second) => spaceOrder === "name" ? first.name.localeCompare(second.name) : 0);
   const busy = uploading || analyzing;
 
   return (
-    <div className="mx-auto max-w-7xl pb-16 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
-      <dialog
-        ref={spaceDialog}
-        aria-labelledby="space-dialog-title"
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 shadow-xl backdrop:bg-neutral-900/40"
-      >
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const name = spaceName.trim();
-            if (!name) return;
-            const space = { id: crypto.randomUUID(), name, sources: [] };
-            if (saveSpaces([space, ...spaces])) {
-              setParams({ space: space.id });
-              setSpaceName("");
-              spaceDialog.current?.close();
-            }
-          }}
-        >
-          <h2 id="space-dialog-title" className="text-lg font-semibold">
-            New space
-          </h2>
-          <label className="block text-sm">
-            Space name
-            <Input
-              value={spaceName}
-              onChange={(event) => setSpaceName(event.target.value)}
-              maxLength={60}
-              required
-              autoFocus
-            />
+    <div className="min-h-screen bg-white text-neutral-900">
+      <dialog ref={searchDialog} aria-label="Search workspace" className="m-auto w-[calc(100%-1.5rem)] max-w-xl overflow-hidden rounded-2xl border border-indigo-100 bg-white p-0 shadow-2xl backdrop:bg-slate-950/45 backdrop:backdrop-blur-sm">
+        <form className="flex items-center gap-2 border-b border-neutral-200 bg-indigo-50/40 px-4 py-2" onSubmit={(event) => {
+          event.preventDefault();
+          if (searchSpaces[0]) navigate(`/?space=${searchSpaces[0].id}`);
+          else if (searchDocuments[0]) navigate(`/viewer/${searchDocuments[0].id}/overview`, { state: { returnTo: returnPath } });
+          else return;
+          searchDialog.current?.close();
+        }}>
+          <span aria-hidden="true" className="text-lg text-indigo-700">⌕</span>
+          <input aria-label="Search titles and Spaces" type="search" autoFocus value={searchText} onChange={(event) => setSearchText(event.target.value)}
+            placeholder="Search titles and Spaces" className="min-w-0 flex-1 bg-transparent px-1 py-2 text-base outline-none" />
+          <button type="button" aria-label="Close search" onClick={() => searchDialog.current?.close()} className="grid size-9 shrink-0 place-items-center rounded-lg text-xl text-neutral-600 hover:bg-indigo-100">×</button>
+        </form>
+        <div className="max-h-[min(27rem,65dvh)] overflow-y-auto p-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5">
+            <p className="text-sm font-medium text-neutral-600">{query ? "Matches" : searchScope === "all" && recentDocuments.length ? "Recents" : "Saved sources"}</p>
+            <div className="flex rounded-full bg-neutral-100 p-0.5" aria-label="Search scope">
+              {(["all", "library"] as const).map((scope) => <button key={scope} type="button" aria-pressed={scope === searchScope} onClick={() => setSearchScope(scope)}
+                className="rounded-full px-3 py-1 text-xs text-neutral-700 aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-indigo-900">{scope === "all" ? "All" : "My Library"}</button>)}
+            </div>
+          </div>
+          {searchSpaces.map((space) => <Link key={space.id} to={`/?space=${space.id}`} onClick={() => searchDialog.current?.close()}
+            className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm hover:bg-indigo-50 focus:bg-indigo-50"><span aria-hidden="true" className="text-indigo-600">◇</span><span className="truncate">{space.name}</span><span className="ml-auto text-xs text-neutral-500">Space</span></Link>)}
+          {searchDocuments.map((doc) => <Link key={doc.id} to={`/viewer/${doc.id}/overview`} state={{ returnTo: returnPath }} onClick={() => searchDialog.current?.close()}
+            className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm hover:bg-indigo-50 focus:bg-indigo-50">
+            <span aria-hidden="true" className="text-indigo-600">{doc.sourceType === "web" ? "↗" : "▤"}</span><span className="truncate">{doc.title}</span>
+            {doc.sourceType === "pdf" && <span className="ml-auto text-xs text-neutral-500">PDF</span>}
+          </Link>)}
+          {!searchDocuments.length && !searchSpaces.length && <p role="status" className="p-3 text-sm text-neutral-600">{loadingDocs ? "Loading sources…" : query ? "No matching titles or Spaces." : "No saved sources yet."}</p>}
+        </div>
+      </dialog>
+      <dialog ref={spaceDialog} aria-labelledby="space-dialog-title" className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 shadow-xl backdrop:bg-neutral-900/40">
+        <form className="space-y-4" onSubmit={(event) => {
+          event.preventDefault();
+          const name = spaceName.trim();
+          if (!name) return;
+          const space = { id: crypto.randomUUID(), name, sources: [] };
+          if (saveSpaces([space, ...spaces])) {
+            if (documentsOnly) navigate(`/?space=${space.id}`);
+            else setParams({ space: space.id });
+            setSpaceName("");
+            spaceDialog.current?.close();
+          }
+        }}>
+          <h2 id="space-dialog-title" className="text-lg font-semibold">New space</h2>
+          <label className="block text-sm">Space name
+            <Input value={spaceName} onChange={(event) => setSpaceName(event.target.value)} maxLength={60} required autoFocus />
           </label>
-          {spaceError && (
-            <p role="alert" className="text-sm text-red-700">
-              {spaceError}
-            </p>
-          )}
+          {spaceError && <p role="alert" className="text-sm text-red-700">{spaceError}</p>}
           <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => spaceDialog.current?.close()}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!spaceName.trim()}>
-              Create space
-            </Button>
+            <Button type="button" variant="secondary" onClick={() => spaceDialog.current?.close()}>Cancel</Button>
+            <Button type="submit" disabled={!spaceName.trim()}>Create space</Button>
           </div>
         </form>
       </dialog>
-      <aside
-        aria-label="Workspace"
-        className="mb-6 rounded-2xl border border-indigo-100 bg-indigo-50/60 px-3 py-3 lg:sticky lg:top-24 lg:mb-0 lg:self-start lg:p-4"
-      >
-        <nav className="flex flex-wrap gap-1 text-sm lg:grid">
-          <Link
-            to="/#upload-section"
-            className="rounded-lg px-2 py-2 font-medium hover:bg-white"
-          >
-            Add content
+      <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 border-b border-indigo-100 bg-white/95 px-4 backdrop-blur lg:ml-64 lg:px-7">
+        <div className="flex min-w-0 items-center gap-2">
+          <button type="button" aria-label={menuOpen ? "Close workspace menu" : "Open workspace menu"} aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(!menuOpen)} className="grid size-9 shrink-0 place-items-center rounded-lg text-lg text-indigo-800 hover:bg-indigo-50 lg:hidden">☰</button>
+          <span className="truncate text-sm font-semibold text-indigo-950">{documentsOnly ? "My Library" : selectedSpace?.name || "Workspace"}</span>
+        </div>
+        <button type="button" onClick={openSearch} className="flex shrink-0 items-center gap-2 rounded-lg border border-indigo-100 px-3 py-1.5 text-sm font-medium text-indigo-900 hover:bg-indigo-50">
+          <span aria-hidden="true">⌕</span> Search <kbd className="hidden rounded bg-indigo-50 px-1.5 text-xs text-indigo-700 sm:inline">Ctrl K</kbd>
+        </button>
+      </header>
+      {menuOpen && <button type="button" aria-label="Dismiss workspace menu" onClick={() => setMenuOpen(false)} className="fixed inset-0 z-30 bg-slate-950/35 lg:hidden" />}
+      <aside aria-label="Workspace" className={`fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto border-r border-indigo-100 bg-[#f4f5fc] px-3 py-4 lg:block ${menuOpen ? "block" : "hidden"}`}>
+        <div className="mb-5 flex items-center justify-between px-2">
+          <Link to="/" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 text-lg font-semibold tracking-tight text-indigo-950">
+            <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-indigo-700 text-base text-white">F</span> Folio
           </Link>
-          <a
-            href="#workspace-search"
-            className="rounded-lg px-2 py-2 font-medium hover:bg-white"
-          >
-            Search library
-          </a>
-          <Link
-            to="/#workspace-recents"
-            className="rounded-lg px-2 py-2 font-medium hover:bg-white"
-          >
-            History
-          </Link>
-          <Link
-            to="/documents"
-            className="rounded-lg px-2 py-2 font-medium hover:bg-white"
-          >
-            All Documents
-          </Link>
-          <Link
-            to="/pdfs"
-            className="rounded-lg px-2 py-2 font-medium hover:bg-white"
-          >
-            Search multiple PDFs
-          </Link>
+          <button type="button" aria-label="Close sidebar" onClick={() => setMenuOpen(false)} className="rounded-lg px-2 py-1 hover:bg-indigo-100 lg:hidden">×</button>
+        </div>
+        <nav aria-label="Workspace actions" className="grid gap-1 text-sm">
+          <Link to="/#upload-section" onClick={() => setMenuOpen(false)} className="rounded-lg bg-indigo-100 px-3 py-2.5 font-semibold text-indigo-950"><span aria-hidden="true" className="mr-2">＋</span>Add content</Link>
+          <button type="button" onClick={() => { setMenuOpen(false); openSearch(); }} className="rounded-lg px-3 py-2 text-left hover:bg-indigo-100"><span aria-hidden="true" className="mr-2">⌕</span>Search</button>
+          <Link to="/#workspace-recents" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 hover:bg-indigo-100"><span aria-hidden="true" className="mr-2">◷</span>History</Link>
         </nav>
-        {!documentsOnly && (
-          <div className="mt-3 flex flex-wrap gap-1 border-t border-indigo-100 pt-2 lg:grid">
-            <button
-              type="button"
-              onClick={() => spaceDialog.current?.showModal()}
-              className="rounded-lg px-2 py-2 text-left text-sm text-indigo-800 hover:bg-white"
-            >
-              ＋ New space
-            </button>
-            {spaces.map((space) => (
-              <Link
-                key={space.id}
-                to={`/?space=${space.id}`}
-                aria-current={
-                  selectedSpace?.id === space.id ? "page" : undefined
-                }
-                className="truncate rounded-lg px-2 py-2 text-sm hover:bg-white aria-[current=page]:bg-white"
-              >
-                {space.name}
-              </Link>
-            ))}
-          </div>
-        )}
+        {recentDocuments.length > 0 && <section aria-label="Recent sources" className="mt-5">
+          <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">Recents</p>
+          {recentDocuments.slice(0, 5).map((doc) => <Link key={doc.id} to={`/viewer/${doc.id}/overview`} state={{ returnTo: returnPath }} title={doc.title} className="block truncate rounded-lg px-3 py-2 text-sm hover:bg-indigo-100">{doc.title}</Link>)}
+        </section>}
+        <section aria-label="Workspace Spaces" className="mt-5 border-t border-indigo-100 pt-4">
+          <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">Spaces</p>
+          <button type="button" onClick={() => { setMenuOpen(false); spaceDialog.current?.showModal(); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-indigo-100">＋ New space</button>
+          {spaces.map((space) => <Link key={space.id} to={`/?space=${space.id}`} onClick={() => setMenuOpen(false)}
+            aria-current={selectedSpace?.id === space.id ? "page" : undefined} title={space.name}
+            className="block truncate rounded-lg px-3 py-2 text-sm hover:bg-indigo-100 aria-[current=page]:bg-indigo-100">◇ {space.name}</Link>)}
+        </section>
+        <nav aria-label="Library" className="mt-5 grid gap-1 border-t border-indigo-100 pt-4 text-sm">
+          <Link to="/documents" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 hover:bg-indigo-100">My Library</Link>
+          <Link to="/pdfs" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 hover:bg-indigo-100">Search multiple PDFs</Link>
+        </nav>
       </aside>
+      <main className="px-4 pb-16 pt-5 sm:px-7 lg:ml-64">
       <AnalysisDialog progress={progress} />
       <dialog
         ref={renameDialog}
@@ -394,52 +362,20 @@ export function HomePage({
         }}
         className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-neutral-200 bg-white p-6 text-neutral-900 shadow-xl backdrop:bg-neutral-900/40"
       >
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void saveDisplayName();
-          }}
-        >
-          <h2 id="rename-title" className="text-lg font-semibold">
-            Edit display name
-          </h2>
+        <form className="space-y-4" onSubmit={(event) => {
+          event.preventDefault();
+          void saveDisplayName();
+        }}>
+          <h2 id="rename-title" className="text-lg font-semibold">Edit display name</h2>
           <label className="block text-sm font-medium">
             Display name
-            <Input
-              className="mt-1"
-              value={displayName}
-              maxLength={200}
-              required
-              autoFocus
-              disabled={renaming}
-              onChange={(event) => setDisplayName(event.target.value)}
-            />
+            <Input className="mt-1" value={displayName} maxLength={200} required
+              autoFocus disabled={renaming} onChange={(event) => setDisplayName(event.target.value)} />
           </label>
-          {renameError && (
-            <p role="alert" className="text-sm text-red-700">
-              {renameError}
-            </p>
-          )}
+          {renameError && <p role="alert" className="text-sm text-red-700">{renameError}</p>}
           <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={renaming}
-              onClick={() => setRenameTarget(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              loading={renaming}
-              disabled={
-                !displayName.trim() ||
-                displayName.trim() === renameTarget?.title
-              }
-            >
-              Save name
-            </Button>
+            <Button type="button" variant="secondary" disabled={renaming} onClick={() => setRenameTarget(null)}>Cancel</Button>
+            <Button type="submit" loading={renaming} disabled={!displayName.trim() || displayName.trim() === renameTarget?.title}>Save name</Button>
           </div>
         </form>
       </dialog>
@@ -495,269 +431,83 @@ export function HomePage({
           </>
         )}
       </dialog>
-      <div className="min-w-0 flex flex-col gap-8 sm:gap-10">
-        {!documentsOnly && (
-          <>
-            <section
-              id="upload-section"
-              className="scroll-mt-24 px-1 py-6 text-center sm:py-10"
-            >
-              <h1 className="mb-5 text-3xl font-semibold tracking-tight text-indigo-950 sm:text-4xl">
-                {selectedSpace ? selectedSpace.name : "What are you exploring?"}
-              </h1>
-              <form
-                aria-label="Add a source"
-                className="mx-auto max-w-2xl space-y-3 rounded-3xl border border-neutral-200 bg-white p-3 text-left shadow-sm sm:p-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (sourceMode === "link") void handleAnalyze();
-                  else if (pastedText.trim()) {
-                    const name =
-                      pastedTitle.trim().replace(/[\/:*?"<>|]/g, "-") ||
-                      "Pasted text";
-                    void uploadSource(
-                      new File([pastedText.trim()], `${name}.txt`, {
-                        type: "text/plain",
-                      }),
-                    );
-                  }
-                }}
-              >
-                {sourceMode === "link" ? (
-                  <input
-                    ref={(element) => {
-                      sourceInput.current = element;
-                    }}
-                    type="url"
-                    value={url}
-                    onChange={(event) => setUrl(event.target.value)}
-                    aria-label="Website URL"
-                    placeholder="Paste a website link or add a file"
-                    disabled={busy}
-                    className="w-full rounded-xl px-2 py-2 text-base outline-indigo-300"
-                  />
-                ) : (
-                  <div className="grid gap-2">
-                    <input
-                      aria-label="Pasted text title"
-                      placeholder="Title (optional)"
-                      maxLength={100}
-                      value={pastedTitle}
-                      onChange={(event) => setPastedTitle(event.target.value)}
-                      className="rounded-lg px-2 py-1.5 text-base outline-indigo-300"
-                    />
-                    <textarea
-                      ref={(element) => {
-                        sourceInput.current = element;
-                      }}
-                      aria-label="Pasted text"
-                      placeholder="Paste text to make it searchable"
-                      rows={4}
-                      value={pastedText}
-                      onChange={(event) => setPastedText(event.target.value)}
-                      disabled={busy}
-                      className="w-full resize-y rounded-xl bg-neutral-50 px-2 py-2 text-base outline-indigo-300"
-                    />
-                  </div>
-                )}
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    ref={fileInputRef}
-                    aria-label="Choose a source file"
-                    className="hidden"
-                    type="file"
-                    accept=".pdf,.docx,.md,.markdown,.txt,.html,.htm"
-                    onChange={(event) => {
-                      const file = event.currentTarget.files?.[0];
-                      event.currentTarget.value = "";
-                      if (file) void uploadSource(file);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    disabled={busy}
-                    title="PDF, DOCX, Markdown, plain text, or HTML"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="rounded-full border border-neutral-200 px-3 py-2 text-sm hover:bg-indigo-50"
-                  >
-                    ↑ Upload
-                  </button>
-                  {(["link", "paste"] as const).map((mode) => (
-                    <button
-                      type="button"
-                      key={mode}
-                      disabled={busy}
-                      aria-pressed={sourceMode === mode}
-                      onClick={() => {
-                        setSourceMode(mode);
-                        requestAnimationFrame(() =>
-                          sourceInput.current?.focus(),
-                        );
-                      }}
-                      className="rounded-full border border-neutral-200 px-3 py-2 text-sm hover:bg-indigo-50 aria-pressed:border-indigo-200 aria-pressed:bg-indigo-50"
-                    >
-                      {mode === "link" ? "Link" : "Paste"}
-                    </button>
-                  ))}
-                  <button
-                    type="submit"
-                    aria-label={
-                      sourceMode === "link"
-                        ? "Analyze link"
-                        : "Save and analyze text"
-                    }
-                    disabled={
-                      busy ||
-                      !(sourceMode === "link" ? url.trim() : pastedText.trim())
-                    }
-                    className="ml-auto grid size-10 place-items-center rounded-full bg-indigo-700 font-semibold text-white hover:bg-indigo-800 disabled:opacity-40"
-                  >
-                    ↗
-                  </button>
-                </div>
-              </form>
-              {error && (
-                <div className="mx-auto mt-3 max-w-2xl">
-                  <ErrorState message={error} />
-                </div>
-              )}
-            </section>
-            <section aria-label="Spaces">
-              <div className="mb-4 flex flex-wrap items-center gap-3">
-                <h2 className="text-xl font-semibold text-indigo-950">
-                  Spaces
-                </h2>
-                <select
-                  aria-label="Sort spaces"
-                  value={spaceOrder}
-                  onChange={(event) => setSpaceOrder(event.target.value)}
-                  className="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm"
-                >
-                  <option value="newest">Newest</option>
-                  <option value="name">Name</option>
-                </select>
-                {selectedSpace && (
-                  <Link
-                    to="/"
-                    className="ml-auto text-sm font-medium text-indigo-700"
-                  >
-                    Clear space filter
-                  </Link>
-                )}
+      <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-8 sm:gap-10">
+        {!documentsOnly && <>
+          <section id="upload-section" className="scroll-mt-24 px-1 py-6 text-center sm:py-10">
+            <h1 className="mb-5 text-3xl font-semibold tracking-tight text-indigo-950 sm:text-4xl">
+              {selectedSpace ? selectedSpace.name : "What are you exploring?"}
+            </h1>
+            <form aria-label="Add a source" className="mx-auto max-w-2xl space-y-3 rounded-3xl border border-neutral-200 bg-white p-3 text-left shadow-sm sm:p-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (sourceMode === "link") void handleAnalyze();
+                else if (pastedText.trim()) {
+                  const name = pastedTitle.trim().replace(/[\/:*?"<>|]/g, "-") || "Pasted text";
+                  void uploadSource(new File([pastedText.trim()], `${name}.txt`, { type: "text/plain" }));
+                }
+              }}>
+              {sourceMode === "link" ? <input ref={(element) => { sourceInput.current = element; }} type="url" value={url} onChange={(event) => setUrl(event.target.value)}
+                aria-label="Website URL" placeholder="Paste a website link or add a file" disabled={busy}
+                className="w-full rounded-xl px-2 py-2 text-base outline-indigo-300" />
+                : <div className="grid gap-2">
+                  <input aria-label="Pasted text title" placeholder="Title (optional)" maxLength={100} value={pastedTitle} onChange={(event) => setPastedTitle(event.target.value)} className="rounded-lg px-2 py-1.5 text-base outline-indigo-300" />
+                  <textarea ref={(element) => { sourceInput.current = element; }} aria-label="Pasted text" placeholder="Paste text to make it searchable" rows={4} value={pastedText}
+                    onChange={(event) => setPastedText(event.target.value)} disabled={busy}
+                    className="w-full resize-y rounded-xl bg-neutral-50 px-2 py-2 text-base outline-indigo-300" />
+                </div>}
+              <div className="flex flex-wrap items-center gap-2">
+                <input ref={fileInputRef} aria-label="Choose a source file" className="hidden" type="file" accept=".pdf,.docx,.md,.markdown,.txt,.html,.htm"
+                  onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void uploadSource(file); }} />
+                <button type="button" disabled={busy} title="PDF, DOCX, Markdown, plain text, or HTML" onClick={() => fileInputRef.current?.click()}
+                  className="rounded-full border border-neutral-200 px-3 py-2 text-sm hover:bg-indigo-50">↑ Upload</button>
+                {(["link", "paste"] as const).map((mode) => <button type="button" key={mode} disabled={busy} aria-pressed={sourceMode === mode}
+                  onClick={() => { setSourceMode(mode); requestAnimationFrame(() => sourceInput.current?.focus()); }}
+                  className="rounded-full border border-neutral-200 px-3 py-2 text-sm hover:bg-indigo-50 aria-pressed:border-indigo-200 aria-pressed:bg-indigo-50">
+                  {mode === "link" ? "Link" : "Paste"}
+                </button>)}
+                <button type="submit" aria-label={sourceMode === "link" ? "Analyze link" : "Save and analyze text"} disabled={busy || !(sourceMode === "link" ? url.trim() : pastedText.trim())}
+                  className="ml-auto grid size-10 place-items-center rounded-full bg-indigo-700 font-semibold text-white hover:bg-indigo-800 disabled:opacity-40">↗</button>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                <button
-                  type="button"
-                  onClick={() => spaceDialog.current?.showModal()}
-                  className="flex min-h-24 items-center gap-3 rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/50 p-4 text-left font-medium text-indigo-900 hover:bg-indigo-50"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="grid size-8 place-items-center rounded-full bg-indigo-100"
-                  >
-                    +
-                  </span>{" "}
-                  New space
-                </button>
-                {sortedSpaces.map((space) => (
-                  <Link
-                    key={space.id}
-                    to={`/?space=${space.id}`}
-                    aria-current={
-                      selectedSpace?.id === space.id ? "page" : undefined
-                    }
-                    className="min-h-24 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm hover:border-indigo-300 aria-[current=page]:border-indigo-400"
-                  >
-                    <span className="block break-words font-medium">
-                      {space.name}
-                    </span>
-                    <span className="mt-1 block text-sm text-neutral-600">
-                      {
-                        documents.filter((doc) =>
-                          space.sources.includes(doc.id),
-                        ).length
-                      }{" "}
-                      sources
-                    </span>
-                  </Link>
-                ))}
-              </div>
-              {spaceError && (
-                <p role="alert" className="mt-2 text-sm text-red-700">
-                  {spaceError}
-                </p>
-              )}
-            </section>
-          </>
-        )}
-        <section
-          id="workspace-recents"
-          className="space-y-4 scroll-mt-24"
-          aria-label={
-            documentsOnly
-              ? "All Documents"
-              : selectedSpace
-                ? "Space sources"
-                : "Recent Documents"
-          }
-        >
+            </form>
+            {error && <div className="mx-auto mt-3 max-w-2xl"><ErrorState message={error} /></div>}
+          </section>
+          <section aria-label="Spaces">
+            <div className="mb-4 flex flex-wrap items-center gap-3">
+              <h2 className="text-xl font-semibold text-indigo-950">Spaces</h2>
+              <select aria-label="Sort spaces" value={spaceOrder} onChange={(event) => setSpaceOrder(event.target.value)} className="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm">
+                <option value="newest">Newest</option><option value="name">Name</option>
+              </select>
+              {selectedSpace && <Link to="/" className="ml-auto text-sm font-medium text-indigo-700">Clear space filter</Link>}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <button type="button" onClick={() => spaceDialog.current?.showModal()} className="flex min-h-24 items-center gap-3 rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/50 p-4 text-left font-medium text-indigo-900 hover:bg-indigo-50">
+                <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-indigo-100">+</span> New space
+              </button>
+              {sortedSpaces.map((space) => <Link key={space.id} to={`/?space=${space.id}`}
+                aria-current={selectedSpace?.id === space.id ? "page" : undefined}
+                className="min-h-24 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm hover:border-indigo-300 aria-[current=page]:border-indigo-400">
+                <span className="block break-words font-medium">{space.name}</span>
+                <span className="mt-1 block text-sm text-neutral-600">{documents.filter((doc) => space.sources.includes(doc.id)).length} sources</span>
+              </Link>)}
+            </div>
+            {spaceError && <p role="alert" className="mt-2 text-sm text-red-700">{spaceError}</p>}
+          </section>
+        </>}
+        <section id="workspace-recents" className="space-y-4 scroll-mt-24" aria-label={documentsOnly ? "All Documents" : selectedSpace ? "Space sources" : "Recent Documents"}>
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-xl font-semibold text-indigo-950">
-              {documentsOnly
-                ? "All Documents"
-                : selectedSpace
-                  ? "Space sources"
-                  : "Recents"}
-            </h2>
-            <select
-              aria-label="Source type"
-              value={kind}
-              onChange={(event) => setKind(event.target.value)}
-              className="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm"
-            >
-              <option value="all">All types</option>
-              <option value="pdf">PDFs</option>
-              <option value="document">Documents</option>
-              <option value="web">Web pages</option>
+            <h2 className="text-xl font-semibold text-indigo-950">{documentsOnly ? "All Documents" : selectedSpace ? "Space sources" : "Recents"}</h2>
+            <select aria-label="Source type" value={kind} onChange={(event) => setKind(event.target.value)} className="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm">
+              <option value="all">All types</option><option value="pdf">PDFs</option><option value="document">Documents</option><option value="web">Web pages</option>
             </select>
-            {!documentsOnly && !selectedSpace && (
-              <Link
-                to="/documents"
-                className="ml-auto text-sm font-medium text-indigo-700"
-              >
-                View all
-              </Link>
-            )}
+            {!documentsOnly && !selectedSpace && <Link to="/documents" className="ml-auto text-sm font-medium text-indigo-700">View all</Link>}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Input
-              id="workspace-search"
-              aria-label="Search saved sources"
-              placeholder="Find a saved source by title"
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              className="max-w-md scroll-mt-24"
-            />
-            {selectedSpace && (
-              <select
-                aria-label="Add saved source to space"
-                value=""
-                onChange={(event) => {
-                  if (event.target.value)
-                    updateMembership(selectedSpace, event.target.value, true);
-                }}
-                className="max-w-full rounded-lg border border-neutral-200 bg-white px-2 text-sm"
-              >
-                <option value="">Add saved source</option>
-                {documents
-                  .filter((doc) => !selectedSpace.sources.includes(doc.id))
-                  .map((doc) => (
-                    <option key={doc.id} value={doc.id}>
-                      {doc.title}
-                    </option>
-                  ))}
-              </select>
-            )}
+            <Input id="workspace-search" aria-label="Search saved sources" placeholder="Find a saved source by title" value={filter} onChange={(event) => setFilter(event.target.value)} className="max-w-md scroll-mt-24" />
+            {selectedSpace && <select aria-label="Add saved source to space" value="" onChange={(event) => { if (event.target.value) updateMembership(selectedSpace, event.target.value, true); }}
+              className="max-w-full rounded-lg border border-neutral-200 bg-white px-2 text-sm">
+              <option value="">Add saved source</option>
+              {documents.filter((doc) => !selectedSpace.sources.includes(doc.id)).map((doc) => <option key={doc.id} value={doc.id}>{doc.title}</option>)}
+            </select>}
           </div>
           {loadingDocs ? (
             <div className="flex justify-center py-12">
@@ -781,17 +531,7 @@ export function HomePage({
                     title="Edit display name"
                     className="absolute right-14 top-3 z-10 grid size-10 place-items-center rounded-lg text-neutral-500 hover:bg-primary-50 hover:text-primary-700"
                   >
-                    <svg
-                      aria-hidden="true"
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z" />
                     </svg>
                   </button>
@@ -835,13 +575,7 @@ export function HomePage({
                     <h3 className="text-[15px] font-semibold text-[#111111] line-clamp-2 group-hover:text-primary-600 transition-colors">
                       <Link
                         to={`/viewer/${doc.id}/overview`}
-                        state={{
-                          returnTo: documentsOnly
-                            ? "/documents"
-                            : selectedSpace
-                              ? `/?space=${selectedSpace.id}`
-                              : "/",
-                        }}
+                        state={{ returnTo: documentsOnly ? "/documents" : selectedSpace ? `/?space=${selectedSpace.id}` : "/" }}
                         className="after:absolute after:inset-0"
                       >
                         {doc.title}
@@ -849,18 +583,8 @@ export function HomePage({
                     </h3>
                   </div>
                   <div className="flex items-center justify-between mt-4 pt-4 border-t border-[#EAEAE8]">
-                    {selectedSpace && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateMembership(selectedSpace, doc.id, false)
-                        }
-                        aria-label={`Remove ${doc.title} from space`}
-                        className="relative z-10 text-xs font-medium text-indigo-700 hover:underline"
-                      >
-                        Remove from space
-                      </button>
-                    )}
+                    {selectedSpace && <button type="button" onClick={() => updateMembership(selectedSpace, doc.id, false)}
+                      aria-label={`Remove ${doc.title} from space`} className="relative z-10 text-xs font-medium text-indigo-700 hover:underline">Remove from space</button>}
                     <span className="text-[12px] text-[#6B6B67]">
                       {doc.totalNodes} passages
                     </span>
@@ -889,26 +613,17 @@ export function HomePage({
                 </svg>
               </div>
               <h3 className="text-[16px] font-medium text-[#111111]">
-                {filter || kind !== "all"
-                  ? "No matching sources"
-                  : selectedSpace
-                    ? "This space is empty"
-                    : "No documents yet"}
+                {filter || kind !== "all" ? "No matching sources" : selectedSpace ? "This space is empty" : "No documents yet"}
               </h3>
               <p className="mt-1 text-[14px] text-[#6B6B67]">
-                {selectedSpace
-                  ? "Add a saved source or import a new one above."
-                  : "Upload a file, add a link, or paste text to begin."}
+                {selectedSpace ? "Add a saved source or import a new one above." : "Upload a file, add a link, or paste text to begin."}
               </p>
             </div>
           )}
-          {!showAll && matchingDocuments.length > visibleDocuments.length && (
-            <Button variant="secondary" onClick={() => setShowAll(true)}>
-              Show more
-            </Button>
-          )}
+          {!showAll && matchingDocuments.length > visibleDocuments.length && <Button variant="secondary" onClick={() => setShowAll(true)}>Show more</Button>}
         </section>
       </div>
+      </main>
     </div>
   );
 }
