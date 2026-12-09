@@ -1,0 +1,61 @@
+name: Format with Prettier
+
+on:
+  push:
+    branches:
+      - '**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prettier-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    if: github.event.deleted == false && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Format changed files and commit
+        env:
+          BEFORE: ${{ github.event.before }}
+          REPOSITORY_BRANCH: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          base="$BEFORE"
+          if [[ "$base" =~ ^0+$ ]]; then
+            if [[ "$REPOSITORY_BRANCH" == "refs/heads/$DEFAULT_BRANCH" ]]; then
+              base="$(git hash-object -t tree /dev/null)"
+            else
+              base="$(git merge-base HEAD "origin/$DEFAULT_BRANCH")"
+            fi
+          fi
+
+          mapfile -d '' files < <(git diff --name-only --diff-filter=ACMRT -z "$base" HEAD -- . \
+            ':(exclude).github/workflows/**' ':(exclude)dist/**' ':(exclude)frontend/dist/**' \
+            ':(exclude)**/package-lock.json' ':(exclude)**/node_modules/**')
+          if (( ${#files[@]} == 0 )); then
+            exit 0
+          fi
+
+          npm exec --yes --package=prettier@3.6.2 -- prettier --ignore-unknown --write -- "${files[@]}"
+          if git diff --quiet; then
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          git commit -m "style: format changed files with Prettier"
+          git push origin "HEAD:$REPOSITORY_BRANCH"
