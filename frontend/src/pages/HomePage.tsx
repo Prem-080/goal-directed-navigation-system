@@ -21,6 +21,8 @@ export function HomePage() {
   const [analyzing, setAnalyzing] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<DocumentSummary | null>(null)
+  const deleteDialog = useRef<HTMLDialogElement>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
@@ -90,13 +92,20 @@ export function HomePage() {
       event.target.value = ''
     }
   }
+  useEffect(() => {
+    const dialog = deleteDialog.current
+    if (deleteTarget && dialog && !dialog.open) dialog.showModal()
+    if (!deleteTarget && dialog?.open) dialog.close()
+  }, [deleteTarget])
+
   async function deleteDocument(document: DocumentSummary) {
-    if (deleting || !window.confirm(`Permanently delete “${document.title}” from Folio?`)) return
+    if (deleting) return
     setDeleting(document.id)
     setDeleteError('')
     try {
       await api.deleteDocument(document.id)
       setDocuments(current => current.filter(item => item.id !== document.id))
+      setDeleteTarget(null)
     } catch (error) {
       setDeleteError(error instanceof Error ? error.message : 'Could not delete document.')
     } finally {
@@ -107,6 +116,25 @@ export function HomePage() {
   return (
     <div className="max-w-6xl mx-auto pb-16">
       <AnalysisDialog progress={progress} />
+      <dialog ref={deleteDialog} aria-labelledby="delete-title" aria-describedby="delete-description"
+        onCancel={event => { event.preventDefault(); if (!deleting) setDeleteTarget(null) }}
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-neutral-200 bg-white p-6 text-neutral-900 shadow-xl backdrop:bg-neutral-900/40">
+        {deleteTarget && <>
+          <h2 id="delete-title" className="text-lg font-semibold">Delete document?</h2>
+          <p id="delete-description" className="mt-2 break-words text-sm leading-6 text-neutral-600">
+            This permanently removes <strong className="font-semibold text-neutral-900">{deleteTarget.title}</strong>, its original file, and its search index from Folio.
+          </p>
+          {deleteError && <p role="alert" className="mt-3 text-sm text-red-700">{deleteError}</p>}
+          <div className="mt-6 flex justify-end gap-2">
+            <button type="button" autoFocus disabled={Boolean(deleting)} onClick={() => setDeleteTarget(null)}
+              className="rounded-xl border border-neutral-200 px-4 py-2 text-sm font-medium hover:bg-neutral-50 disabled:opacity-50">Cancel</button>
+            <button type="button" disabled={Boolean(deleting)} onClick={() => void deleteDocument(deleteTarget)}
+              className="rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50">
+              {deleting ? 'Deleting…' : 'Delete document'}
+            </button>
+          </div>
+        </>}
+      </dialog>
       <div className="flex flex-col gap-16">
         {/* Premium SaaS Hero */}
         <section className="relative overflow-hidden rounded-3xl bg-white border border-[#EAEAE8] px-8 py-20 sm:px-16 sm:py-28 text-center flex flex-col items-center justify-center shadow-sm">
@@ -188,7 +216,6 @@ export function HomePage() {
             </div>
           </div>
 
-          {deleteError && <p className="text-sm text-red-700" role="alert">{deleteError}</p>}
           {loadingDocs ? (
             <div className="flex justify-center py-12">
               <LoadingSpinner label="Loading documents..." />
@@ -200,7 +227,7 @@ export function HomePage() {
                   key={doc.id}
                   className="relative p-5 flex flex-col justify-between h-40 bg-white border border-[#EAEAE8] hover:border-primary-300 hover:shadow-md transition-all group"
                 >
-                  <button type="button" disabled={deleting !== null} onClick={() => void deleteDocument(doc)}
+                  <button type="button" disabled={deleting !== null} onClick={() => { setDeleteError(''); setDeleteTarget(doc) }}
                     aria-label={`Delete ${doc.title}`} title="Delete document"
                     className="absolute right-3 top-3 z-10 rounded-lg p-2 text-neutral-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-50">
                     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
