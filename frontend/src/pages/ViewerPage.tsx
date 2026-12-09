@@ -274,7 +274,9 @@ export function ViewerPage() {
   const [outline, setOutline] = useState<DocumentOutline | undefined>(
     state?.outline,
   );
-  const [compactReader, setCompactReader] = useState(() => !window.matchMedia("(min-width: 48rem)").matches);
+  const [compactReader, setCompactReader] = useState(
+    () => !window.matchMedia("(min-width: 48rem)").matches,
+  );
   useEffect(() => {
     const media = window.matchMedia("(min-width: 48rem)");
     const sync = () => setCompactReader(!media.matches);
@@ -482,7 +484,8 @@ export function ViewerPage() {
     );
 
   const isDocx =
-    outline.sourceType === "document" && /\.docx$/i.test(outline.originalTitle || outline.title);
+    outline.sourceType === "document" &&
+    /\.docx$/i.test(outline.originalTitle || outline.title);
   const isPdf = outline.sourceType === "pdf";
   const isUploadedDocument = outline.sourceType === "document";
   const page = activeResult?.sourceLocation?.match(/Page\s+(\d+)/i)?.[1];
@@ -779,7 +782,11 @@ export function ViewerPage() {
                 <LoadingSpinner label="Opening preloaded PDF…" />
               </div>
             ) : compactReader ? (
-              <MobilePdfReader key={pdfSource} url={pdfSource} targetPage={Number(page) || 1} />
+              <MobilePdfReader
+                key={pdfSource}
+                url={pdfSource}
+                targetPage={Number(page) || 1}
+              />
             ) : (
               <iframe
                 key={sourceUrl}

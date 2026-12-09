@@ -4,123 +4,185 @@ import type {
   SectionResponse,
   DocumentSummary,
   DocumentOutline,
-} from '../types'
+} from "../types";
 
-const BASE_URL = '/api'
+const BASE_URL = "/api";
 
 class ApiError extends Error {
-  constructor(public status: number, message: string) {
-    super(message)
-    this.name = 'ApiError'
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
   }
 }
 
 async function errorDetail(response: Response) {
-  const text = await response.text()
+  const text = await response.text();
   try {
-    const body = JSON.parse(text)
-    if (typeof body.detail === 'string') return body.detail
-  } catch { /* Plain-text server errors can be shown directly. */ }
-  return text || 'Request failed'
+    const body = JSON.parse(text);
+    if (typeof body.detail === "string") return body.detail;
+  } catch {
+    /* Plain-text server errors can be shown directly. */
+  }
+  return text || "Request failed";
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const url = `${BASE_URL}${path}`
+  const url = `${BASE_URL}${path}`;
   const response = await fetch(url, {
     headers: {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
     },
     ...options,
-  })
+  });
 
   if (!response.ok) {
-    const detail = await errorDetail(response)
-    throw new ApiError(response.status, detail)
+    const detail = await errorDetail(response);
+    throw new ApiError(response.status, detail);
   }
 
-  return response.json()
+  return response.json();
 }
 
 async function upload<T>(path: string, file: File): Promise<T> {
-  const response = await fetch(`${BASE_URL}${path}`, { method: 'POST', body: (() => { const data = new FormData(); data.append('file', file); return data })() })
-  if (!response.ok) throw new ApiError(response.status, await errorDetail(response))
-  return response.json()
+  const response = await fetch(`${BASE_URL}${path}`, {
+    method: "POST",
+    body: (() => {
+      const data = new FormData();
+      data.append("file", file);
+      return data;
+    })(),
+  });
+  if (!response.ok)
+    throw new ApiError(response.status, await errorDetail(response));
+  return response.json();
 }
 
-export type AnalysisStage = {percent: number; stage: string}
+export type AnalysisStage = { percent: number; stage: string };
 
-async function track<T>(operation: (job: string) => Promise<{job: string}>, update?: (stage: AnalysisStage) => void) {
-  const job = crypto.randomUUID()
-  await operation(job)
-  const expires = Date.now() + 15 * 60 * 1000
-  let failures = 0
+async function track<T>(
+  operation: (job: string) => Promise<{ job: string }>,
+  update?: (stage: AnalysisStage) => void,
+) {
+  const job = crypto.randomUUID();
+  await operation(job);
+  const expires = Date.now() + 15 * 60 * 1000;
+  let failures = 0;
   while (Date.now() < expires) {
-    const stage = await request<AnalysisStage & {result?: T; error?: string}>('/analysis/' + job, {
-      signal: AbortSignal.timeout(10000),
-    }).catch(error => {
-      if (error instanceof ApiError && error.status < 500 || ++failures >= 4) throw error
-      return undefined
-    })
+    const stage = await request<AnalysisStage & { result?: T; error?: string }>(
+      "/analysis/" + job,
+      {
+        signal: AbortSignal.timeout(10000),
+      },
+    ).catch((error) => {
+      if ((error instanceof ApiError && error.status < 500) || ++failures >= 4)
+        throw error;
+      return undefined;
+    });
     if (stage) {
-      failures = 0
-      if (stage.error) throw Error(stage.error)
-      update?.(stage)
-      if (stage.result !== undefined) return stage.result
+      failures = 0;
+      if (stage.error) throw Error(stage.error);
+      update?.(stage);
+      if (stage.result !== undefined) return stage.result;
     }
-    await new Promise(resolve => window.setTimeout(resolve, 700))
+    await new Promise((resolve) => window.setTimeout(resolve, 700));
   }
-  throw Error('Analysis took too long. Try a smaller document.')
+  throw Error("Analysis took too long. Try a smaller document.");
 }
 
 export const api = {
-  analyze(url: string, update?: (stage: AnalysisStage) => void): Promise<AnalyzeResponse> {
-    return track<AnalyzeResponse>(job => request('/analyze?job=' + job, {method: 'POST', body: JSON.stringify({url})}), update)
+  analyze(
+    url: string,
+    update?: (stage: AnalysisStage) => void,
+  ): Promise<AnalyzeResponse> {
+    return track<AnalyzeResponse>(
+      (job) =>
+        request("/analyze?job=" + job, {
+          method: "POST",
+          body: JSON.stringify({ url }),
+        }),
+      update,
+    );
   },
 
-  upload(file: File, update?: (stage: AnalysisStage) => void): Promise<AnalyzeResponse> {
-    return track<AnalyzeResponse>(job => upload('/upload?job=' + job, file), update)
+  upload(
+    file: File,
+    update?: (stage: AnalysisStage) => void,
+  ): Promise<AnalyzeResponse> {
+    return track<AnalyzeResponse>(
+      (job) => upload("/upload?job=" + job, file),
+      update,
+    );
   },
 
   uploadBatch(file: File, update: (stage: AnalysisStage) => void) {
-    return track<{documents: AnalyzeResponse[]; errors: {name: string; message: string}[]}>(job => upload(
-      '/upload?batch=true&job=' + job, file), update)
+    return track<{
+      documents: AnalyzeResponse[];
+      errors: { name: string; message: string }[];
+    }>((job) => upload("/upload?batch=true&job=" + job, file), update);
   },
-  search(documentId: string, query: string, topK = 10, goal?: string, currentNodeId?: string, searchMode = 'hybrid'): Promise<SearchResponse> {
-    return request('/search', {
-      method: 'POST',
-      body: JSON.stringify({ documentId, query, topK, goal, currentNodeId, searchMode }),
-    })
+  search(
+    documentId: string,
+    query: string,
+    topK = 10,
+    goal?: string,
+    currentNodeId?: string,
+    searchMode = "hybrid",
+  ): Promise<SearchResponse> {
+    return request("/search", {
+      method: "POST",
+      body: JSON.stringify({
+        documentId,
+        query,
+        topK,
+        goal,
+        currentNodeId,
+        searchMode,
+      }),
+    });
   },
 
   getSection(documentId: string, nodeId: string): Promise<SectionResponse> {
-    return request(`/section/${documentId}/${nodeId}`)
+    return request(`/section/${documentId}/${nodeId}`);
   },
 
-  getSemanticContext(documentId: string, nodeId: string): Promise<import('../types').SemanticContextResponse> {
-    return request(`/section/${documentId}/${nodeId}/context`)
+  getSemanticContext(
+    documentId: string,
+    nodeId: string,
+  ): Promise<import("../types").SemanticContextResponse> {
+    return request(`/section/${documentId}/${nodeId}/context`);
   },
 
   getOutline(documentId: string): Promise<DocumentOutline> {
-    return request(`/outline/${documentId}`)
+    return request(`/outline/${documentId}`);
   },
 
-  renameDocument(documentId: string, title: string): Promise<{ title: string }> {
-    return request('/documents/' + encodeURIComponent(documentId), {
-      method: 'PATCH',
+  renameDocument(
+    documentId: string,
+    title: string,
+  ): Promise<{ title: string }> {
+    return request("/documents/" + encodeURIComponent(documentId), {
+      method: "PATCH",
       body: JSON.stringify({ title }),
-    })
+    });
   },
 
   async deleteDocument(documentId: string): Promise<void> {
-    const response = await fetch(BASE_URL + '/documents/' + encodeURIComponent(documentId), {method: 'DELETE'})
-    if (!response.ok) throw new ApiError(response.status, await errorDetail(response))
+    const response = await fetch(
+      BASE_URL + "/documents/" + encodeURIComponent(documentId),
+      { method: "DELETE" },
+    );
+    if (!response.ok)
+      throw new ApiError(response.status, await errorDetail(response));
   },
 
   listDocuments(): Promise<DocumentSummary[]> {
-    return request('/documents')
+    return request("/documents");
   },
 
   health(): Promise<{ status: string }> {
-    return request('/health')
+    return request("/health");
   },
-}
+};
