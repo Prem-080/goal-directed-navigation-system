@@ -1,121 +1,222 @@
-import { api } from '../api/client'
-import { useEffect, useState } from 'react'
-import type { SearchResult } from '../types'
+import { api } from "../api/client";
+import { useEffect, useState } from "react";
+import type { SearchResult } from "../types";
 
-type Search = {query: string; results: SearchResult[]}
-type BrowserModel = typeof import('./browserAnswers')
-type Engine = Awaited<ReturnType<BrowserModel['loadAnswerModel']>>
+type Search = { query: string; results: SearchResult[] };
+type BrowserModel = typeof import("./browserAnswers");
+type Engine = Awaited<ReturnType<BrowserModel["loadAnswerModel"]>>;
 
-export function ReaderAssistant({documentId, search, onJump, visible}: {
-  documentId: string
-  search: Search | null
-  onJump: (id: string) => void
-  visible: boolean
+export function ReaderAssistant({
+  documentId,
+  search,
+  onJump,
+  visible,
+}: {
+  documentId: string;
+  search: Search | null;
+  onJump: (id: string) => void;
+  visible: boolean;
 }) {
-  const [model, setModel] = useState<{api: BrowserModel; engine: Engine}>()
-  const [progress, setProgress] = useState<number>()
-  const [overview, setOverview] = useState('')
-  const [modelError, setModelError] = useState('')
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
-  const passages = search?.results.slice(0, 4) || []
+  const [model, setModel] = useState<{ api: BrowserModel; engine: Engine }>();
+  const [progress, setProgress] = useState<number>();
+  const [overview, setOverview] = useState("");
+  const [modelError, setModelError] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const passages = search?.results.slice(0, 4) || [];
 
   async function enable() {
-    setProgress(0)
-    setModelError('')
+    setProgress(0);
+    setModelError("");
     try {
-      const api = await import('./browserAnswers')
-      const engine = await api.loadAnswerModel(value => setProgress(Math.round(value * 100)))
-      setModel({api, engine})
+      const api = await import("./browserAnswers");
+      const engine = await api.loadAnswerModel((value) =>
+        setProgress(Math.round(value * 100)),
+      );
+      setModel({ api, engine });
     } catch (reason) {
-      setModelError(reason instanceof Error ? reason.message : 'The browser model could not start.')
+      setModelError(
+        reason instanceof Error
+          ? reason.message
+          : "The browser model could not start.",
+      );
     } finally {
-      setProgress(undefined)
+      setProgress(undefined);
     }
   }
 
   useEffect(() => {
-    if (!search) return
-    setOverview('')
-    setError('')
-  }, [search])
+    if (!search) return;
+    setOverview("");
+    setError("");
+  }, [search]);
 
-  async function hosted(current: Search, followUp?: string, signal?: AbortSignal) {
-    const response = await fetch('/api/assistant', {
-      method: 'POST', signal, headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({documentId, query: current.query, question: followUp,
-        passageIds: current.results.slice(0, 4).map(result => result.id)}),
-    })
-    if (!response.ok) throw Error('Gemini is temporarily unavailable.')
-    const data = await response.json()
-    if (!data.generated || !data.text) throw Error(data.notice || 'Gemini is temporarily unavailable.')
-    return data.text as string
+  async function hosted(
+    current: Search,
+    followUp?: string,
+    signal?: AbortSignal,
+  ) {
+    const response = await fetch("/api/assistant", {
+      method: "POST",
+      signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        documentId,
+        query: current.query,
+        question: followUp,
+        passageIds: current.results.slice(0, 4).map((result) => result.id),
+      }),
+    });
+    if (!response.ok) throw Error("Gemini is temporarily unavailable.");
+    const data = await response.json();
+    if (!data.generated || !data.text)
+      throw Error(data.notice || "Gemini is temporarily unavailable.");
+    return data.text as string;
   }
 
   useEffect(() => {
-    setBusy(false)
-    setNotice('')
-    if (!search?.results.length) return
-    const controller = new AbortController()
-    setBusy(true)
+    setBusy(false);
+    setNotice("");
+    if (!search?.results.length) return;
+    const controller = new AbortController();
+    setBusy(true);
     async function overviewFor(current: Search) {
       try {
-        const text = await hosted(current, undefined, controller.signal)
-        if (!controller.signal.aborted) setOverview(text)
+        const text = await hosted(current, undefined, controller.signal);
+        if (!controller.signal.aborted) setOverview(text);
       } catch (error) {
-        if (controller.signal.aborted) return
-        setNotice(error instanceof Error ? error.message : 'Gemini is temporarily unavailable.')
+        if (controller.signal.aborted) return;
+        setNotice(
+          error instanceof Error
+            ? error.message
+            : "Gemini is temporarily unavailable.",
+        );
         if (model) {
           try {
-            const text = await model.api.generateAnswer(model.engine, current.query, current.results)
-            if (!controller.signal.aborted) setOverview(text)
+            const text = await model.api.generateAnswer(
+              model.engine,
+              current.query,
+              current.results,
+            );
+            if (!controller.signal.aborted) setOverview(text);
           } catch {
-            if (!controller.signal.aborted) setError('The on-device model could not generate this overview.')
+            if (!controller.signal.aborted)
+              setError("The on-device model could not generate this overview.");
           }
         }
       } finally {
-        if (!controller.signal.aborted) setBusy(false)
+        if (!controller.signal.aborted) setBusy(false);
       }
     }
-    void overviewFor(search)
-    return () => controller.abort()
-  }, [documentId, model, search])
+    void overviewFor(search);
+    return () => controller.abort();
+  }, [documentId, model, search]);
 
   function citedText(text: string, sources: SearchResult[]) {
-    const byId = new Map(sources.map(source => [source.id, source]))
+    const byId = new Map(sources.map((source) => [source.id, source]));
     return text.split(/(\[\d+(?:\s*,\s*\d+)*\])/g).map((part, index) => {
-      const ids = part.match(/^\[([\d,\s]+)\]$/)?.[1].split(',').map(id => id.trim())
-      if (!ids) return part
-      return <span key={index}>{ids.map(id => {
-        const source = byId.get(id)
-        return source ? <button type="button" key={id} onClick={() => onJump(id)}
-          aria-label={'Open source ' + id + (source.sourceLocation ? ' · ' + source.sourceLocation : '')}
-          className="mx-0.5 rounded bg-indigo-50 px-1 text-indigo-800 underline">[{id}]</button> : <span key={id}>[{id}]</span>
-      })}</span>
-    })
+      const ids = part
+        .match(/^\[([\d,\s]+)\]$/)?.[1]
+        .split(",")
+        .map((id) => id.trim());
+      if (!ids) return part;
+      return (
+        <span key={index}>
+          {ids.map((id) => {
+            const source = byId.get(id);
+            return source ? (
+              <button
+                type="button"
+                key={id}
+                onClick={() => onJump(id)}
+                aria-label={
+                  "Open source " +
+                  id +
+                  (source.sourceLocation ? " · " + source.sourceLocation : "")
+                }
+                className="mx-0.5 rounded bg-indigo-50 px-1 text-indigo-800 underline"
+              >
+                [{id}]
+              </button>
+            ) : (
+              <span key={id}>[{id}]</span>
+            );
+          })}
+        </span>
+      );
+    });
   }
 
-  return <section aria-label="Search summary and follow-up questions" hidden={!visible}
-    className={visible ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+  return (
+    <section
+      aria-label="Search summary and follow-up questions"
+      hidden={!visible}
+      className={visible ? "flex min-h-0 flex-1 flex-col" : "hidden"}
+    >
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
-          {!search && <p>Search this document to open an overview.</p>}
-          {search && <p className="text-sm font-semibold">Results for “{search.query}”</p>}
-          {search && !passages.length && <p>No relevant passages found.</p>}
-          {notice && !model && <div className="rounded-lg bg-indigo-50 p-3 text-sm">
+        {!search && <p>Search this document to open an overview.</p>}
+        {search && (
+          <p className="text-sm font-semibold">Results for “{search.query}”</p>
+        )}
+        {search && !passages.length && <p>No relevant passages found.</p>}
+        {notice && !model && (
+          <div className="rounded-lg bg-indigo-50 p-3 text-sm">
             <p className="font-semibold">{notice}</p>
-            <p>Download Qwen once to generate summaries and follow-ups on this device.</p>
-            {progress === undefined ? <button type="button" onClick={() => void enable()} className="mt-2 rounded bg-indigo-700 px-3 py-2 text-white">Download on-device model</button> :
-              <p role="status" className="mt-2">Preparing model · {progress}%</p>}
-          </div>}
-          {(modelError || error) && <p role="alert" className="text-sm text-red-700">{modelError || error}</p>}
-          {busy && <p role="status">Preparing overview…</p>}
-          {overview ? <p className="whitespace-pre-wrap text-sm leading-6">{citedText(overview, passages)}</p> :
-            passages.slice(0, 3).map(result => <p key={result.id} className="line-clamp-3 border-l-2 border-indigo-200 pl-3 text-sm">{result.content}</p>)}
-          {!!passages.length && <div className="flex flex-wrap gap-2">
-            {passages.map(result => <button type="button" key={result.id} onClick={() => onJump(result.id)}
-              className="rounded-full bg-indigo-50 px-3 py-1 text-sm text-indigo-800">[{result.id}] {result.sourceLocation || 'Passage'}</button>)}
-          </div>}
+            <p>
+              Download Qwen once to generate summaries and follow-ups on this
+              device.
+            </p>
+            {progress === undefined ? (
+              <button
+                type="button"
+                onClick={() => void enable()}
+                className="mt-2 rounded bg-indigo-700 px-3 py-2 text-white"
+              >
+                Download on-device model
+              </button>
+            ) : (
+              <p role="status" className="mt-2">
+                Preparing model · {progress}%
+              </p>
+            )}
+          </div>
+        )}
+        {(modelError || error) && (
+          <p role="alert" className="text-sm text-red-700">
+            {modelError || error}
+          </p>
+        )}
+        {busy && <p role="status">Preparing overview…</p>}
+        {overview ? (
+          <p className="whitespace-pre-wrap text-sm leading-6">
+            {citedText(overview, passages)}
+          </p>
+        ) : (
+          passages.slice(0, 3).map((result) => (
+            <p
+              key={result.id}
+              className="line-clamp-3 border-l-2 border-indigo-200 pl-3 text-sm"
+            >
+              {result.content}
+            </p>
+          ))
+        )}
+        {!!passages.length && (
+          <div className="flex flex-wrap gap-2">
+            {passages.map((result) => (
+              <button
+                type="button"
+                key={result.id}
+                onClick={() => onJump(result.id)}
+                className="rounded-full bg-indigo-50 px-3 py-1 text-sm text-indigo-800"
+              >
+                [{result.id}] {result.sourceLocation || "Passage"}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </section>
+  );
 }
