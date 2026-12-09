@@ -104,6 +104,11 @@ export const api = {
     return request(`/outline/${documentId}`)
   },
 
+  async deleteDocument(documentId: string): Promise<void> {
+    const response = await fetch(BASE_URL + '/documents/' + encodeURIComponent(documentId), {method: 'DELETE'})
+    if (!response.ok) throw new ApiError(response.status, await errorDetail(response))
+  },
+
   listDocuments(): Promise<DocumentSummary[]> {
     return request('/documents')
   },
