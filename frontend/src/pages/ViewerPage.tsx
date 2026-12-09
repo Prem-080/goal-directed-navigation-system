@@ -364,13 +364,13 @@ export function ViewerPage() {
           </label>}
           {path.length > 0 && <details open className="mx-5 mb-2 rounded border p-2 text-sm">
             <summary className="cursor-pointer font-semibold">Reading path · {path.length} passages</summary>
-            {routes.length > 1 && <label className="my-2 block">Destination
+            {routes.length > 1 && <label className="my-2 block">Route and destination
               <select className="w-full rounded border p-1" value={routeIndex} onChange={event => {
                 const index = Number(event.target.value)
                 setRouteIndex(index)
                 setPath(routes[index].steps)
               }}>
-                {routes.map((route, index) => <option key={route.targetId} value={index}>{route.targetTitle} · {route.sourceLocation}</option>)}
+                {routes.map((route, index) => <option key={route.targetId + (route.label || '')} value={index}>{route.label ? route.label + ' · ' : ''}{route.targetTitle} · {route.sourceLocation}</option>)}
               </select>
             </label>}
             <ol className="list-decimal pl-5 max-h-40 overflow-auto">
