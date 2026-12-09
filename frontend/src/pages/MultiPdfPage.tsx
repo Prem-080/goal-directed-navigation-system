@@ -104,7 +104,7 @@ export function MultiPdfPage() {
         <legend className="font-semibold">Select PDFs to search</legend>
         {documents.length === 0 ? <p className="mt-2 text-sm text-neutral-600">Analyze files to add them to this list.</p> :
           <div className="my-3 max-h-48 space-y-2 overflow-auto">
-            {documents.map(doc => <label key={doc.id} className="flex items-center gap-2 text-sm">
+            {documents.map(doc => <label key={doc.id} className="flex items-center gap-2 break-all text-sm">
               <input type="checkbox" checked={selected.includes(doc.id)} onChange={event => {
                 const checked = event.target.checked
                 setSelected(ids => checked ? [...ids, doc.id] : ids.filter(id => id !== doc.id))
@@ -112,7 +112,7 @@ export function MultiPdfPage() {
             </label>)}
           </div>}
       </fieldset>
-      <form className="mt-4 flex gap-2" onSubmit={event => {event.preventDefault(); void search()}}>
+      <form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={event => {event.preventDefault(); void search()}}>
         <Input aria-label="Search selected PDFs" placeholder="What are you looking for?" value={query} maxLength={1000}
           onChange={event => setQuery(event.target.value)} />
         <Button loading={busy} disabled={!selected.length || !query.trim() || Boolean(progress)}>Search</Button>
