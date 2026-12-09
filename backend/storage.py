@@ -35,6 +35,7 @@ class Document(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     title: Mapped[str]
+    display_title: Mapped[str | None]
     url: Mapped[str]
     kind: Mapped[str]
     passages: Mapped[list] = mapped_column(JSON)
@@ -52,7 +53,7 @@ class SQLite:
         Base.metadata.create_all(engine)
         with engine.begin() as connection:
             columns = {column["name"] for column in inspect(connection).get_columns("documents")}
-            for name in ("fingerprint", "upload_key"):
+            for name in ("fingerprint", "upload_key", "display_title"):
                 if name not in columns:
                     connection.execute(text(f"ALTER TABLE documents ADD COLUMN {name} VARCHAR"))
             connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS documents_upload_key ON documents(upload_key)"))
@@ -103,10 +104,15 @@ class SQLite:
 
     def summaries(self):
         with Session(engine) as session:
-            rows = session.execute(select(Document.id, Document.title, Document.url,
+            rows = session.execute(select(Document.id, Document.title, Document.display_title, Document.url,
                                           Document.kind, Document.passages)).all()
-            return [{"id": row.id, "title": row.title, "url": row.url, "sourceType": row.kind,
+            return [{"id": row.id, "title": row.display_title or row.title, "url": row.url, "sourceType": row.kind,
                      "totalNodes": len(row.passages)} for row in rows]
+
+    def rename(self, document_id, title):
+        with Session(engine) as session, session.begin():
+            result = session.execute(update(Document).where(Document.id == document_id).values(display_title=title))
+            return result.rowcount > 0
 
     def save_vectors(self, document_id, vectors):
         with Session(engine) as session, session.begin():
@@ -174,9 +180,13 @@ class MongoDB:
         return SimpleNamespace(**record)
 
     def summaries(self):
-        fields = {"title": 1, "url": 1, "kind": 1, "totalNodes": 1}
-        return [{"id": row["_id"], "title": row["title"], "url": row["url"], "sourceType": row["kind"],
+        fields = {"title": 1, "display_title": 1, "url": 1, "kind": 1, "totalNodes": 1}
+        return [{"id": row["_id"], "title": row.get("display_title") or row["title"], "url": row["url"], "sourceType": row["kind"],
                  "totalNodes": row["totalNodes"]} for row in self.db.documents.find({}, fields)]
+
+    def rename(self, document_id, title):
+        result = self.db.documents.update_one({"_id": document_id}, {"$set": {"display_title": title}})
+        return result.matched_count > 0
 
     def save_vectors(self, document_id, vectors):
         self.db.documents.update_one({"_id": document_id}, {"$set": {"vectors": vectors}})
