@@ -1,4 +1,8 @@
-import { DocumentMenuAction, OverflowMenu, menuItemClass } from "../components/OverflowMenu";
+import {
+  DocumentMenuAction,
+  OverflowMenu,
+  menuItemClass,
+} from "../components/OverflowMenu";
 import { ShareDocumentDialog } from "../components/ShareDocumentDialog";
 import { WorkspaceSidebar } from "../components/WorkspaceSidebar";
 import { loadSpaces, spacesKey, type Space } from "../utils/workspaceSpaces";
@@ -158,7 +162,8 @@ export function HomePage({
   const [url, setUrl] = useState(() => params.get("import") || "");
   useEffect(() => {
     if (params.get("search") === "1") openSearch();
-    if (params.get("newSpace") === "1" && !spaceDialog.current?.open) spaceDialog.current?.showModal();
+    if (params.get("newSpace") === "1" && !spaceDialog.current?.open)
+      spaceDialog.current?.showModal();
     if (params.has("search") || params.has("newSpace")) {
       const next = new URLSearchParams(params);
       next.delete("search");
@@ -173,7 +178,8 @@ export function HomePage({
   const [moveTarget, setMoveTarget] = useState<DocumentSummary | null>(null);
   const moveDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (moveTarget && !moveDialog.current?.open) moveDialog.current?.showModal();
+    if (moveTarget && !moveDialog.current?.open)
+      moveDialog.current?.showModal();
   }, [moveTarget]);
   const [deleteTarget, setDeleteTarget] = useState<DocumentSummary | null>(
     null,
@@ -472,8 +478,16 @@ export function HomePage({
             if (!name) return;
             const description = spaceDescription.trim();
             const existing = spaces.find((space) => space.id === editingSpace);
-            const space = existing ? { ...existing, name, description } : { id: crypto.randomUUID(), name, description, sources: [] };
-            if (saveSpaces(existing ? spaces.map((item) => item.id === space.id ? space : item) : [space, ...spaces])) {
+            const space = existing
+              ? { ...existing, name, description }
+              : { id: crypto.randomUUID(), name, description, sources: [] };
+            if (
+              saveSpaces(
+                existing
+                  ? spaces.map((item) => (item.id === space.id ? space : item))
+                  : [space, ...spaces],
+              )
+            ) {
               if (documentsOnly) navigate(`/?space=${space.id}`);
               else setParams({ space: space.id });
               setSpaceName("");
@@ -496,8 +510,13 @@ export function HomePage({
           </label>
           <label className="block text-sm">
             Description
-            <textarea value={spaceDescription} onChange={(event) => setSpaceDescription(event.target.value)}
-              maxLength={240} rows={3} className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2" />
+            <textarea
+              value={spaceDescription}
+              onChange={(event) => setSpaceDescription(event.target.value)}
+              maxLength={240}
+              rows={3}
+              className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2"
+            />
           </label>
           {spaceError && (
             <p role="alert" className="text-sm text-red-700">
@@ -556,28 +575,83 @@ export function HomePage({
       )}
       <WorkspaceSidebar
         className={`fixed inset-y-0 left-0 z-40 w-64 flex-col overflow-hidden border-r border-neutral-200 bg-neutral-100 lg:flex ${menuOpen ? "flex" : "hidden"}`}
-        documents={recentDocuments} loadingDocuments={loadingDocs} spaces={spaces} currentSpace={selectedSpace?.id} returnTo={returnPath}
-        onClose={() => setMenuOpen(false)} onNavigate={() => setMenuOpen(false)}
-        onSearch={() => { setMenuOpen(false); openSearch(); }}
-        onNewSpace={() => { setMenuOpen(false); openSpaceEditor(); }}
+        documents={recentDocuments}
+        loadingDocuments={loadingDocs}
+        spaces={spaces}
+        currentSpace={selectedSpace?.id}
+        returnTo={returnPath}
+        onClose={() => setMenuOpen(false)}
+        onNavigate={() => setMenuOpen(false)}
+        onSearch={() => {
+          setMenuOpen(false);
+          openSearch();
+        }}
+        onNewSpace={() => {
+          setMenuOpen(false);
+          openSpaceEditor();
+        }}
       />
       <main className="px-4 pb-16 pt-5 sm:px-7 lg:ml-64">
-        {shareTarget && <ShareDocumentDialog documentId={shareTarget.id} title={shareTarget.title} onClose={() => setShareTarget(null)} />}
-        <dialog ref={moveDialog} onClose={() => setMoveTarget(null)} aria-label="Move to space"
-          className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 shadow-lg backdrop:bg-neutral-900/40">
+        {shareTarget && (
+          <ShareDocumentDialog
+            documentId={shareTarget.id}
+            title={shareTarget.title}
+            onClose={() => setShareTarget(null)}
+          />
+        )}
+        <dialog
+          ref={moveDialog}
+          onClose={() => setMoveTarget(null)}
+          aria-label="Move to space"
+          className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 shadow-lg backdrop:bg-neutral-900/40"
+        >
           <h2 className="mb-3 font-semibold">Move to space</h2>
-          {spaces.length ? spaces.map((space) => <button type="button" key={space.id} className={menuItemClass} onClick={() => {
-            if (!moveTarget) return;
-            const id = moveTarget.id;
-            const next = spaces.map((item) => ({ ...item, sources: item.id === space.id
-              ? [...new Set([...item.sources, id])] : item.sources.filter((source) => source !== id) }));
-            if (saveSpaces(next)) moveDialog.current?.close();
-          }}>{space.name}</button>) : <button type="button" className={menuItemClass} onClick={() => {
-            moveDialog.current?.close();
-            openSpaceEditor();
-          }}>Create a space</button>}
-          {spaceError && <p role="alert" className="my-2 text-sm text-red-700">{spaceError}</p>}
-          <button type="button" className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 text-sm" onClick={() => moveDialog.current?.close()}>Cancel</button>
+          {spaces.length ? (
+            spaces.map((space) => (
+              <button
+                type="button"
+                key={space.id}
+                className={menuItemClass}
+                onClick={() => {
+                  if (!moveTarget) return;
+                  const id = moveTarget.id;
+                  const next = spaces.map((item) => ({
+                    ...item,
+                    sources:
+                      item.id === space.id
+                        ? [...new Set([...item.sources, id])]
+                        : item.sources.filter((source) => source !== id),
+                  }));
+                  if (saveSpaces(next)) moveDialog.current?.close();
+                }}
+              >
+                {space.name}
+              </button>
+            ))
+          ) : (
+            <button
+              type="button"
+              className={menuItemClass}
+              onClick={() => {
+                moveDialog.current?.close();
+                openSpaceEditor();
+              }}
+            >
+              Create a space
+            </button>
+          )}
+          {spaceError && (
+            <p role="alert" className="my-2 text-sm text-red-700">
+              {spaceError}
+            </p>
+          )}
+          <button
+            type="button"
+            className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 text-sm"
+            onClick={() => moveDialog.current?.close()}
+          >
+            Cancel
+          </button>
         </dialog>
         <AnalysisDialog progress={progress} />
         <dialog
@@ -691,206 +765,261 @@ export function HomePage({
           )}
         </dialog>
         <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-8 sm:gap-10">
-          {selectedSpace && <section aria-label="Space details" className="flex flex-wrap items-start justify-between gap-4 pt-5 sm:pt-10">
-            <div className="min-w-0 flex-1">
-              <h1 className="break-words text-3xl font-semibold tracking-tight text-neutral-900">{selectedSpace.name}</h1>
-              {selectedSpace.description && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-neutral-600">{selectedSpace.description}</p>}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" aria-expanded={importSpace === selectedSpace.id} onClick={() => setImportSpace(importSpace === selectedSpace.id ? undefined : selectedSpace.id)} className="rounded-xl bg-indigo-700 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-800">
-                {importSpace === selectedSpace.id ? "Close importer" : "+ Add content"}
-              </button>
-              <OverflowMenu label="Space actions">
-                <button type="button" className={menuItemClass} onClick={() => openSpaceEditor(selectedSpace)}>Edit space</button>
-              </OverflowMenu>
-              <div role="group" aria-label="Space layout" className="flex rounded-lg bg-neutral-100 p-1">
-                {(["list", "grid"] as const).map((view) => <button type="button" key={view} aria-pressed={spaceView === view} onClick={() => setSpaceView(view)} className="rounded-md px-2.5 py-1.5 text-sm capitalize aria-pressed:bg-white aria-pressed:shadow-sm">{view}</button>)}
+          {selectedSpace && (
+            <section
+              aria-label="Space details"
+              className="flex flex-wrap items-start justify-between gap-4 pt-5 sm:pt-10"
+            >
+              <div className="min-w-0 flex-1">
+                <h1 className="break-words text-3xl font-semibold tracking-tight text-neutral-900">
+                  {selectedSpace.name}
+                </h1>
+                {selectedSpace.description && (
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm text-neutral-600">
+                    {selectedSpace.description}
+                  </p>
+                )}
               </div>
-            </div>
-          </section>}
-          {!documentsOnly && (!selectedSpace || importSpace === selectedSpace.id) && (
-            <>
-              <section
-                id="upload-section"
-                className="scroll-mt-24 px-1 py-6 text-center sm:py-10"
-              >
-                {!selectedSpace && <h1 className="mb-5 text-3xl font-semibold tracking-tight text-indigo-950 sm:text-4xl">What are you exploring?</h1>}
-                <form
-                  aria-label="Add a source"
-                  className="mx-auto max-w-2xl space-y-3 rounded-3xl border border-neutral-200 bg-white p-3 text-left shadow-sm sm:p-4"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (sourceMode === "link") void handleAnalyze();
-                    else if (pastedText.trim()) {
-                      const name =
-                        pastedTitle.trim().replace(/[\/:*?"<>|]/g, "-") ||
-                        "Pasted text";
-                      void uploadSource(
-                        new File([pastedText.trim()], `${name}.txt`, {
-                          type: "text/plain",
-                        }),
-                      );
-                    }
-                  }}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  aria-expanded={importSpace === selectedSpace.id}
+                  onClick={() =>
+                    setImportSpace(
+                      importSpace === selectedSpace.id
+                        ? undefined
+                        : selectedSpace.id,
+                    )
+                  }
+                  className="rounded-xl bg-indigo-700 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-800"
                 >
-                  {sourceMode === "link" ? (
-                    <input
-                      ref={(element) => {
-                        sourceInput.current = element;
-                      }}
-                      type="url"
-                      value={url}
-                      onChange={(event) => setUrl(event.target.value)}
-                      aria-label="Website URL"
-                      placeholder="Paste a website link or add a file"
-                      disabled={busy}
-                      className="w-full rounded-xl px-2 py-2 text-base outline-indigo-300"
-                    />
-                  ) : (
-                    <div className="grid gap-2">
+                  {importSpace === selectedSpace.id
+                    ? "Close importer"
+                    : "+ Add content"}
+                </button>
+                <OverflowMenu label="Space actions">
+                  <button
+                    type="button"
+                    className={menuItemClass}
+                    onClick={() => openSpaceEditor(selectedSpace)}
+                  >
+                    Edit space
+                  </button>
+                </OverflowMenu>
+                <div
+                  role="group"
+                  aria-label="Space layout"
+                  className="flex rounded-lg bg-neutral-100 p-1"
+                >
+                  {(["list", "grid"] as const).map((view) => (
+                    <button
+                      type="button"
+                      key={view}
+                      aria-pressed={spaceView === view}
+                      onClick={() => setSpaceView(view)}
+                      className="rounded-md px-2.5 py-1.5 text-sm capitalize aria-pressed:bg-white aria-pressed:shadow-sm"
+                    >
+                      {view}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
+          {!documentsOnly &&
+            (!selectedSpace || importSpace === selectedSpace.id) && (
+              <>
+                <section
+                  id="upload-section"
+                  className="scroll-mt-24 px-1 py-6 text-center sm:py-10"
+                >
+                  {!selectedSpace && (
+                    <h1 className="mb-5 text-3xl font-semibold tracking-tight text-indigo-950 sm:text-4xl">
+                      What are you exploring?
+                    </h1>
+                  )}
+                  <form
+                    aria-label="Add a source"
+                    className="mx-auto max-w-2xl space-y-3 rounded-3xl border border-neutral-200 bg-white p-3 text-left shadow-sm sm:p-4"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (sourceMode === "link") void handleAnalyze();
+                      else if (pastedText.trim()) {
+                        const name =
+                          pastedTitle.trim().replace(/[\/:*?"<>|]/g, "-") ||
+                          "Pasted text";
+                        void uploadSource(
+                          new File([pastedText.trim()], `${name}.txt`, {
+                            type: "text/plain",
+                          }),
+                        );
+                      }
+                    }}
+                  >
+                    {sourceMode === "link" ? (
                       <input
-                        aria-label="Pasted text title"
-                        placeholder="Title (optional)"
-                        maxLength={100}
-                        value={pastedTitle}
-                        onChange={(event) => setPastedTitle(event.target.value)}
-                        className="rounded-lg px-2 py-1.5 text-base outline-indigo-300"
-                      />
-                      <textarea
                         ref={(element) => {
                           sourceInput.current = element;
                         }}
-                        aria-label="Pasted text"
-                        placeholder="Paste text to make it searchable"
-                        rows={4}
-                        value={pastedText}
-                        onChange={(event) => setPastedText(event.target.value)}
+                        type="url"
+                        value={url}
+                        onChange={(event) => setUrl(event.target.value)}
+                        aria-label="Website URL"
+                        placeholder="Paste a website link or add a file"
                         disabled={busy}
-                        className="w-full resize-y rounded-xl bg-neutral-50 px-2 py-2 text-base outline-indigo-300"
+                        className="w-full rounded-xl px-2 py-2 text-base outline-indigo-300"
                       />
-                    </div>
-                  )}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      ref={fileInputRef}
-                      aria-label="Choose a source file"
-                      className="hidden"
-                      type="file"
-                      accept=".pdf,.docx,.md,.markdown,.txt,.html,.htm"
-                      onChange={(event) => {
-                        const file = event.currentTarget.files?.[0];
-                        event.currentTarget.value = "";
-                        if (file) void uploadSource(file);
-                      }}
-                    />
-                    <button
-                      type="button"
-                      disabled={busy}
-                      title="PDF, DOCX, Markdown, plain text, or HTML"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="rounded-full border border-neutral-200 px-3 py-2 text-sm hover:bg-indigo-50"
-                    >
-                      ↑ Upload
-                    </button>
-                    {(["link", "paste"] as const).map((mode) => (
+                    ) : (
+                      <div className="grid gap-2">
+                        <input
+                          aria-label="Pasted text title"
+                          placeholder="Title (optional)"
+                          maxLength={100}
+                          value={pastedTitle}
+                          onChange={(event) =>
+                            setPastedTitle(event.target.value)
+                          }
+                          className="rounded-lg px-2 py-1.5 text-base outline-indigo-300"
+                        />
+                        <textarea
+                          ref={(element) => {
+                            sourceInput.current = element;
+                          }}
+                          aria-label="Pasted text"
+                          placeholder="Paste text to make it searchable"
+                          rows={4}
+                          value={pastedText}
+                          onChange={(event) =>
+                            setPastedText(event.target.value)
+                          }
+                          disabled={busy}
+                          className="w-full resize-y rounded-xl bg-neutral-50 px-2 py-2 text-base outline-indigo-300"
+                        />
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={fileInputRef}
+                        aria-label="Choose a source file"
+                        className="hidden"
+                        type="file"
+                        accept=".pdf,.docx,.md,.markdown,.txt,.html,.htm"
+                        onChange={(event) => {
+                          const file = event.currentTarget.files?.[0];
+                          event.currentTarget.value = "";
+                          if (file) void uploadSource(file);
+                        }}
+                      />
                       <button
                         type="button"
-                        key={mode}
                         disabled={busy}
-                        aria-pressed={sourceMode === mode}
-                        onClick={() => {
-                          setSourceMode(mode);
-                          requestAnimationFrame(() =>
-                            sourceInput.current?.focus(),
-                          );
-                        }}
-                        className="rounded-full border border-neutral-200 px-3 py-2 text-sm hover:bg-indigo-50 aria-pressed:border-indigo-200 aria-pressed:bg-indigo-50"
+                        title="PDF, DOCX, Markdown, plain text, or HTML"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="rounded-full border border-neutral-200 px-3 py-2 text-sm hover:bg-indigo-50"
                       >
-                        {mode === "link" ? "Link" : "Paste"}
+                        ↑ Upload
                       </button>
-                    ))}
-                    <button
-                      type="submit"
-                      aria-label={
-                        sourceMode === "link"
-                          ? "Analyze link"
-                          : "Save and analyze text"
-                      }
-                      disabled={
-                        busy ||
-                        !(sourceMode === "link"
-                          ? url.trim()
-                          : pastedText.trim())
-                      }
-                      className="ml-auto grid size-10 place-items-center rounded-full bg-indigo-700 font-semibold text-white hover:bg-indigo-800 disabled:opacity-40"
-                    >
-                      ↗
-                    </button>
-                  </div>
-                </form>
-                {error && (
-                  <div className="mx-auto mt-3 max-w-2xl">
-                    <ErrorState message={error} />
-                  </div>
+                      {(["link", "paste"] as const).map((mode) => (
+                        <button
+                          type="button"
+                          key={mode}
+                          disabled={busy}
+                          aria-pressed={sourceMode === mode}
+                          onClick={() => {
+                            setSourceMode(mode);
+                            requestAnimationFrame(() =>
+                              sourceInput.current?.focus(),
+                            );
+                          }}
+                          className="rounded-full border border-neutral-200 px-3 py-2 text-sm hover:bg-indigo-50 aria-pressed:border-indigo-200 aria-pressed:bg-indigo-50"
+                        >
+                          {mode === "link" ? "Link" : "Paste"}
+                        </button>
+                      ))}
+                      <button
+                        type="submit"
+                        aria-label={
+                          sourceMode === "link"
+                            ? "Analyze link"
+                            : "Save and analyze text"
+                        }
+                        disabled={
+                          busy ||
+                          !(sourceMode === "link"
+                            ? url.trim()
+                            : pastedText.trim())
+                        }
+                        className="ml-auto grid size-10 place-items-center rounded-full bg-indigo-700 font-semibold text-white hover:bg-indigo-800 disabled:opacity-40"
+                      >
+                        ↗
+                      </button>
+                    </div>
+                  </form>
+                  {error && (
+                    <div className="mx-auto mt-3 max-w-2xl">
+                      <ErrorState message={error} />
+                    </div>
+                  )}
+                </section>
+                {!selectedSpace && (
+                  <section aria-label="Spaces">
+                    <div className="mb-4 flex flex-wrap items-center gap-3">
+                      <h2 className="text-xl font-semibold text-indigo-950">
+                        Spaces
+                      </h2>
+                      <select
+                        aria-label="Sort spaces"
+                        value={spaceOrder}
+                        onChange={(event) => setSpaceOrder(event.target.value)}
+                        className="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm"
+                      >
+                        <option value="newest">Newest</option>
+                        <option value="name">Name</option>
+                      </select>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      <button
+                        type="button"
+                        onClick={() => openSpaceEditor()}
+                        className="flex min-h-24 items-center gap-3 rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/50 p-4 text-left font-medium text-indigo-900 hover:bg-indigo-50"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="grid size-8 place-items-center rounded-full bg-indigo-100"
+                        >
+                          +
+                        </span>{" "}
+                        New space
+                      </button>
+                      {sortedSpaces.map((space) => (
+                        <Link
+                          key={space.id}
+                          to={`/?space=${space.id}`}
+                          className="min-h-24 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm hover:border-indigo-300 aria-[current=page]:border-indigo-400"
+                        >
+                          <span className="block break-words font-medium">
+                            {space.name}
+                          </span>
+                          <span className="mt-1 block text-sm text-neutral-600">
+                            {
+                              documents.filter((doc) =>
+                                space.sources.includes(doc.id),
+                              ).length
+                            }{" "}
+                            sources
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                    {spaceError && (
+                      <p role="alert" className="mt-2 text-sm text-red-700">
+                        {spaceError}
+                      </p>
+                    )}
+                  </section>
                 )}
-              </section>
-              {!selectedSpace && <section aria-label="Spaces">
-                <div className="mb-4 flex flex-wrap items-center gap-3">
-                  <h2 className="text-xl font-semibold text-indigo-950">
-                    Spaces
-                  </h2>
-                  <select
-                    aria-label="Sort spaces"
-                    value={spaceOrder}
-                    onChange={(event) => setSpaceOrder(event.target.value)}
-                    className="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-sm"
-                  >
-                    <option value="newest">Newest</option>
-                    <option value="name">Name</option>
-                  </select>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  <button
-                    type="button"
-                    onClick={() => openSpaceEditor()}
-                    className="flex min-h-24 items-center gap-3 rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/50 p-4 text-left font-medium text-indigo-900 hover:bg-indigo-50"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="grid size-8 place-items-center rounded-full bg-indigo-100"
-                    >
-                      +
-                    </span>{" "}
-                    New space
-                  </button>
-                  {sortedSpaces.map((space) => (
-                    <Link
-                      key={space.id}
-                      to={`/?space=${space.id}`}
-                      className="min-h-24 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm hover:border-indigo-300 aria-[current=page]:border-indigo-400"
-                    >
-                      <span className="block break-words font-medium">
-                        {space.name}
-                      </span>
-                      <span className="mt-1 block text-sm text-neutral-600">
-                        {
-                          documents.filter((doc) =>
-                            space.sources.includes(doc.id),
-                          ).length
-                        }{" "}
-                        sources
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-                {spaceError && (
-                  <p role="alert" className="mt-2 text-sm text-red-700">
-                    {spaceError}
-                  </p>
-                )}
-              </section>}
-            </>
-          )}
+              </>
+            )}
           <section
             id="workspace-recents"
             className="space-y-4 scroll-mt-24"
@@ -960,18 +1089,38 @@ export function HomePage({
                 </select>
               )}
             </div>
-            {loadingDocs ? selectedSpace ? (
-              <div role="status" aria-label="Loading space sources" className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 motion-safe:animate-pulse">
-                {[0, 1, 2, 3].map((row) => <div key={row} aria-hidden="true" className="flex items-center gap-3 px-4 py-5">
-                  <span className="size-5 rounded bg-neutral-100" /><span className="h-4 w-2/5 rounded bg-neutral-100" /><span className="ml-auto h-4 w-16 rounded bg-neutral-100" />
-                </div>)}
-              </div>
-            ) : (
-              <div className="flex justify-center py-12">
-                <LoadingSpinner label="Loading documents..." />
-              </div>
+            {loadingDocs ? (
+              selectedSpace ? (
+                <div
+                  role="status"
+                  aria-label="Loading space sources"
+                  className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 motion-safe:animate-pulse"
+                >
+                  {[0, 1, 2, 3].map((row) => (
+                    <div
+                      key={row}
+                      aria-hidden="true"
+                      className="flex items-center gap-3 px-4 py-5"
+                    >
+                      <span className="size-5 rounded bg-neutral-100" />
+                      <span className="h-4 w-2/5 rounded bg-neutral-100" />
+                      <span className="ml-auto h-4 w-16 rounded bg-neutral-100" />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex justify-center py-12">
+                  <LoadingSpinner label="Loading documents..." />
+                </div>
+              )
             ) : visibleDocuments.length > 0 ? (
-              <div className={selectedSpace && spaceView === "list" ? "grid gap-2" : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"}>
+              <div
+                className={
+                  selectedSpace && spaceView === "list"
+                    ? "grid gap-2"
+                    : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                }
+              >
                 {visibleDocuments.map((doc) => (
                   <Card
                     key={doc.id}
@@ -979,11 +1128,37 @@ export function HomePage({
                   >
                     <div className="absolute right-3 top-3 z-10 has-[[open]]:z-30">
                       <OverflowMenu label={`Actions for ${doc.title}`}>
-                        <DocumentMenuAction action="move" onClick={() => { setSpaceError(""); setMoveTarget(doc); }} />
-                        <DocumentMenuAction action="share" onClick={() => setShareTarget(doc)} />
-                        <DocumentMenuAction action="edit" onClick={() => { setDisplayName(doc.title); setRenameError(""); setRenameTarget(doc); }} />
-                        <div className="my-1 h-px bg-neutral-200/80" aria-hidden="true" />
-                        <DocumentMenuAction action="delete" disabled={deleting !== null} onClick={() => { setDeleteError(""); setDeleteTarget(doc); }} />
+                        <DocumentMenuAction
+                          action="move"
+                          onClick={() => {
+                            setSpaceError("");
+                            setMoveTarget(doc);
+                          }}
+                        />
+                        <DocumentMenuAction
+                          action="share"
+                          onClick={() => setShareTarget(doc)}
+                        />
+                        <DocumentMenuAction
+                          action="edit"
+                          onClick={() => {
+                            setDisplayName(doc.title);
+                            setRenameError("");
+                            setRenameTarget(doc);
+                          }}
+                        />
+                        <div
+                          className="my-1 h-px bg-neutral-200/80"
+                          aria-hidden="true"
+                        />
+                        <DocumentMenuAction
+                          action="delete"
+                          disabled={deleting !== null}
+                          onClick={() => {
+                            setDeleteError("");
+                            setDeleteTarget(doc);
+                          }}
+                        />
                       </OverflowMenu>
                     </div>
                     <div className="pr-20">
@@ -1068,9 +1243,21 @@ export function HomePage({
                 </p>
               </div>
             )}
-            {selectedSpace && !loadingDocs && !selectedSpace.sources.some((id) => documents.some((doc) => doc.id === id)) && importSpace !== selectedSpace.id && (
-              <div className="flex justify-center"><Button variant="secondary" onClick={() => setImportSpace(selectedSpace.id)}>Add content to this space</Button></div>
-            )}
+            {selectedSpace &&
+              !loadingDocs &&
+              !selectedSpace.sources.some((id) =>
+                documents.some((doc) => doc.id === id),
+              ) &&
+              importSpace !== selectedSpace.id && (
+                <div className="flex justify-center">
+                  <Button
+                    variant="secondary"
+                    onClick={() => setImportSpace(selectedSpace.id)}
+                  >
+                    Add content to this space
+                  </Button>
+                </div>
+              )}
             {!showAll && matchingDocuments.length > visibleDocuments.length && (
               <Button variant="secondary" onClick={() => setShowAll(true)}>
                 Show more

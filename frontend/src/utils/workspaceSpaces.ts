@@ -1,4 +1,9 @@
-export type Space = { id: string; name: string; description?: string; sources: string[] };
+export type Space = {
+  id: string;
+  name: string;
+  description?: string;
+  sources: string[];
+};
 export const spacesKey = "folio.workspace.spaces";
 
 export function loadSpaces(): Space[] {
@@ -11,7 +16,8 @@ export function loadSpaces(): Space[] {
       (space): space is Space =>
         typeof space?.id === "string" &&
         typeof space?.name === "string" &&
-        (space.description === undefined || typeof space.description === "string") &&
+        (space.description === undefined ||
+          typeof space.description === "string") &&
         Array.isArray(space.sources) &&
         space.sources.every((id: unknown) => typeof id === "string"),
     );
@@ -19,4 +25,3 @@ export function loadSpaces(): Space[] {
     return [];
   }
 }
-
