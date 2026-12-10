@@ -145,8 +145,7 @@ export function HomePage({
   const [url, setUrl] = useState(() => params.get("import") || "");
   useEffect(() => {
     if (params.get("search") === "1") openSearch();
-    if (params.get("newSpace") === "1" && !spaceDialog.current?.open)
-      spaceDialog.current?.showModal();
+    if (params.get("newSpace") === "1" && !spaceDialog.current?.open) spaceDialog.current?.showModal();
     if (params.has("search") || params.has("newSpace")) {
       const next = new URLSearchParams(params);
       next.delete("search");
@@ -530,21 +529,11 @@ export function HomePage({
         />
       )}
       <WorkspaceSidebar
-        className={`fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto border-r border-indigo-100 bg-[#f4f5fc] px-3 py-4 lg:block ${menuOpen ? "block" : "hidden"}`}
-        documents={recentDocuments}
-        spaces={spaces}
-        currentSpace={selectedSpace?.id}
-        returnTo={returnPath}
-        onClose={() => setMenuOpen(false)}
-        onNavigate={() => setMenuOpen(false)}
-        onSearch={() => {
-          setMenuOpen(false);
-          openSearch();
-        }}
-        onNewSpace={() => {
-          setMenuOpen(false);
-          spaceDialog.current?.showModal();
-        }}
+        className={`fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto border-r border-neutral-200 bg-neutral-100/65 px-3 py-4 lg:block ${menuOpen ? "block" : "hidden"}`}
+        documents={recentDocuments} spaces={spaces} currentSpace={selectedSpace?.id} returnTo={returnPath}
+        onClose={() => setMenuOpen(false)} onNavigate={() => setMenuOpen(false)}
+        onSearch={() => { setMenuOpen(false); openSearch(); }}
+        onNewSpace={() => { setMenuOpen(false); spaceDialog.current?.showModal(); }}
       />
       <main className="px-4 pb-16 pt-5 sm:px-7 lg:ml-64">
         <AnalysisDialog progress={progress} />

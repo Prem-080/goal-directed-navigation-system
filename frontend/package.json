@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
     "@mlc-ai/web-llm": "^0.2.89",
     "@tailwindcss/vite": "^4.3.3",
     "docx-preview": "^0.4.1",
