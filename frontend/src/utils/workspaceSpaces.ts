@@ -18,4 +18,3 @@ export function loadSpaces(): Space[] {
     return [];
   }
 }
-
