@@ -391,10 +391,16 @@ def evaluate(input: Evaluation):
     return output
 
 
+class AssistantPassage(BaseModel):
+    documentId: str = Field(min_length=1, max_length=100)
+    passageId: str = Field(min_length=1, max_length=100)
+
+
 class AssistantRequest(BaseModel):
-    documentId: str
+    documentId: str | None = None
+    passageRefs: list[AssistantPassage] | None = Field(default=None, min_length=1, max_length=6)
     query: str = Field(min_length=1, max_length=1000)
-    passageIds: list[str] = Field(min_length=1, max_length=6)
+    passageIds: list[str] | None = Field(default=None, min_length=1, max_length=6)
     question: str | None = Field(default=None, max_length=1000)
 
 
@@ -405,11 +411,27 @@ def assistant(input: AssistantRequest):
     from urllib.error import HTTPError
     from urllib.request import Request as URLRequest, urlopen
 
-    doc = load_document(input.documentId)
-    ids = list(dict.fromkeys(input.passageIds))
-    rows = [doc.passages[node_index(doc, node)] for node in ids]
-    sources = [{"id": row["id"], "location": row["sourceLocation"], "text": row["content"][:1500]}
-               for row in rows]
+    if input.passageRefs:
+        if input.documentId is not None or input.passageIds is not None:
+            raise HTTPException(422, "Choose one passage reference format.")
+        refs = list(dict.fromkeys((ref.documentId, ref.passageId) for ref in input.passageRefs))
+        documents = {}
+        sources = []
+        for index, (document_id, passage_id) in enumerate(refs, start=1):
+            if document_id not in documents:
+                documents[document_id] = load_document(document_id)
+            doc = documents[document_id]
+            row = doc.passages[node_index(doc, passage_id)]
+            sources.append({"id": str(index), "documentId": document_id, "passageId": passage_id,
+                            "documentTitle": doc.title, "location": row["sourceLocation"], "text": row["content"][:1500]})
+    else:
+        if not input.documentId or not input.passageIds:
+            raise HTTPException(422, "Provide a document and passages.")
+        doc = load_document(input.documentId)
+        ids = list(dict.fromkeys(input.passageIds))
+        rows = [doc.passages[node_index(doc, node)] for node in ids]
+        sources = [{"id": row["id"], "location": row["sourceLocation"], "text": row["content"][:1500]}
+                   for row in rows]
     key = os.getenv("GEMINI_API_KEY")
     fallback = {"text": None, "sources": sources, "generated": False}
     if not key:
