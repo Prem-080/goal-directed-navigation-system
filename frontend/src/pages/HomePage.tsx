@@ -1,4 +1,8 @@
-import { DocumentMenuAction, OverflowMenu, menuItemClass } from "../components/OverflowMenu";
+import {
+  DocumentMenuAction,
+  OverflowMenu,
+  menuItemClass,
+} from "../components/OverflowMenu";
 import { ShareDocumentDialog } from "../components/ShareDocumentDialog";
 import { WorkspaceSidebar } from "../components/WorkspaceSidebar";
 import { loadSpaces, spacesKey, type Space } from "../utils/workspaceSpaces";
@@ -147,7 +151,8 @@ export function HomePage({
   const [url, setUrl] = useState(() => params.get("import") || "");
   useEffect(() => {
     if (params.get("search") === "1") openSearch();
-    if (params.get("newSpace") === "1" && !spaceDialog.current?.open) spaceDialog.current?.showModal();
+    if (params.get("newSpace") === "1" && !spaceDialog.current?.open)
+      spaceDialog.current?.showModal();
     if (params.has("search") || params.has("newSpace")) {
       const next = new URLSearchParams(params);
       next.delete("search");
@@ -162,7 +167,8 @@ export function HomePage({
   const [moveTarget, setMoveTarget] = useState<DocumentSummary | null>(null);
   const moveDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (moveTarget && !moveDialog.current?.open) moveDialog.current?.showModal();
+    if (moveTarget && !moveDialog.current?.open)
+      moveDialog.current?.showModal();
   }, [moveTarget]);
   const [deleteTarget, setDeleteTarget] = useState<DocumentSummary | null>(
     null,
@@ -538,28 +544,83 @@ export function HomePage({
       )}
       <WorkspaceSidebar
         className={`fixed inset-y-0 left-0 z-40 w-64 flex-col overflow-hidden border-r border-neutral-200 bg-neutral-100 lg:flex ${menuOpen ? "flex" : "hidden"}`}
-        documents={recentDocuments} loadingDocuments={loadingDocs} spaces={spaces} currentSpace={selectedSpace?.id} returnTo={returnPath}
-        onClose={() => setMenuOpen(false)} onNavigate={() => setMenuOpen(false)}
-        onSearch={() => { setMenuOpen(false); openSearch(); }}
-        onNewSpace={() => { setMenuOpen(false); spaceDialog.current?.showModal(); }}
+        documents={recentDocuments}
+        loadingDocuments={loadingDocs}
+        spaces={spaces}
+        currentSpace={selectedSpace?.id}
+        returnTo={returnPath}
+        onClose={() => setMenuOpen(false)}
+        onNavigate={() => setMenuOpen(false)}
+        onSearch={() => {
+          setMenuOpen(false);
+          openSearch();
+        }}
+        onNewSpace={() => {
+          setMenuOpen(false);
+          spaceDialog.current?.showModal();
+        }}
       />
       <main className="px-4 pb-16 pt-5 sm:px-7 lg:ml-64">
-        {shareTarget && <ShareDocumentDialog documentId={shareTarget.id} title={shareTarget.title} onClose={() => setShareTarget(null)} />}
-        <dialog ref={moveDialog} onClose={() => setMoveTarget(null)} aria-label="Move to space"
-          className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 shadow-lg backdrop:bg-neutral-900/40">
+        {shareTarget && (
+          <ShareDocumentDialog
+            documentId={shareTarget.id}
+            title={shareTarget.title}
+            onClose={() => setShareTarget(null)}
+          />
+        )}
+        <dialog
+          ref={moveDialog}
+          onClose={() => setMoveTarget(null)}
+          aria-label="Move to space"
+          className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 shadow-lg backdrop:bg-neutral-900/40"
+        >
           <h2 className="mb-3 font-semibold">Move to space</h2>
-          {spaces.length ? spaces.map((space) => <button type="button" key={space.id} className={menuItemClass} onClick={() => {
-            if (!moveTarget) return;
-            const id = moveTarget.id;
-            const next = spaces.map((item) => ({ ...item, sources: item.id === space.id
-              ? [...new Set([...item.sources, id])] : item.sources.filter((source) => source !== id) }));
-            if (saveSpaces(next)) moveDialog.current?.close();
-          }}>{space.name}</button>) : <button type="button" className={menuItemClass} onClick={() => {
-            moveDialog.current?.close();
-            spaceDialog.current?.showModal();
-          }}>Create a space</button>}
-          {spaceError && <p role="alert" className="my-2 text-sm text-red-700">{spaceError}</p>}
-          <button type="button" className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 text-sm" onClick={() => moveDialog.current?.close()}>Cancel</button>
+          {spaces.length ? (
+            spaces.map((space) => (
+              <button
+                type="button"
+                key={space.id}
+                className={menuItemClass}
+                onClick={() => {
+                  if (!moveTarget) return;
+                  const id = moveTarget.id;
+                  const next = spaces.map((item) => ({
+                    ...item,
+                    sources:
+                      item.id === space.id
+                        ? [...new Set([...item.sources, id])]
+                        : item.sources.filter((source) => source !== id),
+                  }));
+                  if (saveSpaces(next)) moveDialog.current?.close();
+                }}
+              >
+                {space.name}
+              </button>
+            ))
+          ) : (
+            <button
+              type="button"
+              className={menuItemClass}
+              onClick={() => {
+                moveDialog.current?.close();
+                spaceDialog.current?.showModal();
+              }}
+            >
+              Create a space
+            </button>
+          )}
+          {spaceError && (
+            <p role="alert" className="my-2 text-sm text-red-700">
+              {spaceError}
+            </p>
+          )}
+          <button
+            type="button"
+            className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 text-sm"
+            onClick={() => moveDialog.current?.close()}
+          >
+            Cancel
+          </button>
         </dialog>
         <AnalysisDialog progress={progress} />
         <dialog
@@ -953,11 +1014,37 @@ export function HomePage({
                   >
                     <div className="absolute right-3 top-3 z-10 has-[[open]]:z-30">
                       <OverflowMenu label={`Actions for ${doc.title}`}>
-                        <DocumentMenuAction action="move" onClick={() => { setSpaceError(""); setMoveTarget(doc); }} />
-                        <DocumentMenuAction action="share" onClick={() => setShareTarget(doc)} />
-                        <DocumentMenuAction action="edit" onClick={() => { setDisplayName(doc.title); setRenameError(""); setRenameTarget(doc); }} />
-                        <div className="my-1 h-px bg-neutral-200/80" aria-hidden="true" />
-                        <DocumentMenuAction action="delete" disabled={deleting !== null} onClick={() => { setDeleteError(""); setDeleteTarget(doc); }} />
+                        <DocumentMenuAction
+                          action="move"
+                          onClick={() => {
+                            setSpaceError("");
+                            setMoveTarget(doc);
+                          }}
+                        />
+                        <DocumentMenuAction
+                          action="share"
+                          onClick={() => setShareTarget(doc)}
+                        />
+                        <DocumentMenuAction
+                          action="edit"
+                          onClick={() => {
+                            setDisplayName(doc.title);
+                            setRenameError("");
+                            setRenameTarget(doc);
+                          }}
+                        />
+                        <div
+                          className="my-1 h-px bg-neutral-200/80"
+                          aria-hidden="true"
+                        />
+                        <DocumentMenuAction
+                          action="delete"
+                          disabled={deleting !== null}
+                          onClick={() => {
+                            setDeleteError("");
+                            setDeleteTarget(doc);
+                          }}
+                        />
                       </OverflowMenu>
                     </div>
                     <div className="pr-20">
