@@ -10,7 +10,27 @@ const paths = {
   link: "m10 13 4-4m-6 7-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-1 1",
   paste: "M9 4h6v4H9zM9 6H6v15h12V6h-3m-6 6h6m-6 4h6",
 };
-export function ControlIcon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth={name === "more" ? 3 : 1.8} strokeLinecap="round" strokeLinejoin="round" className="block shrink-0"><path d={paths[name]} /></svg>;
+export function ControlIcon({
+  name,
+  size = 18,
+}: {
+  name: keyof typeof paths;
+  size?: number;
+}) {
+  return (
+    <svg
+      aria-hidden="true"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={name === "more" ? 3 : 1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="block shrink-0"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
 }
