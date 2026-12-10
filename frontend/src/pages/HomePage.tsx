@@ -1,8 +1,4 @@
-import {
-  DocumentMenuAction,
-  OverflowMenu,
-  menuItemClass,
-} from "../components/OverflowMenu";
+import { DocumentMenuAction, OverflowMenu, menuItemClass } from "../components/OverflowMenu";
 import { ShareDocumentDialog } from "../components/ShareDocumentDialog";
 import { WorkspaceSidebar } from "../components/WorkspaceSidebar";
 import { loadSpaces, spacesKey, type Space } from "../utils/workspaceSpaces";
@@ -45,6 +41,17 @@ export function HomePage({
   const [spaces, setSpaces] = useState(loadSpaces);
   const [spaceError, setSpaceError] = useState("");
   const [spaceName, setSpaceName] = useState("");
+  const [spaceDescription, setSpaceDescription] = useState("");
+  const [editingSpace, setEditingSpace] = useState<string>();
+  const [importSpace, setImportSpace] = useState<string>();
+  const [spaceView, setSpaceView] = useState<"list" | "grid">("list");
+  function openSpaceEditor(space?: Space) {
+    setEditingSpace(space?.id);
+    setSpaceName(space?.name || "");
+    setSpaceDescription(space?.description || "");
+    setSpaceError("");
+    spaceDialog.current?.showModal();
+  }
   const spaceDialog = useRef<HTMLDialogElement>(null);
   const [sourceMode, setSourceMode] = useState<"link" | "paste">("link");
   const [pastedTitle, setPastedTitle] = useState("");
@@ -151,8 +158,7 @@ export function HomePage({
   const [url, setUrl] = useState(() => params.get("import") || "");
   useEffect(() => {
     if (params.get("search") === "1") openSearch();
-    if (params.get("newSpace") === "1" && !spaceDialog.current?.open)
-      spaceDialog.current?.showModal();
+    if (params.get("newSpace") === "1" && !spaceDialog.current?.open) spaceDialog.current?.showModal();
     if (params.has("search") || params.has("newSpace")) {
       const next = new URLSearchParams(params);
       next.delete("search");
@@ -167,8 +173,7 @@ export function HomePage({
   const [moveTarget, setMoveTarget] = useState<DocumentSummary | null>(null);
   const moveDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (moveTarget && !moveDialog.current?.open)
-      moveDialog.current?.showModal();
+    if (moveTarget && !moveDialog.current?.open) moveDialog.current?.showModal();
   }, [moveTarget]);
   const [deleteTarget, setDeleteTarget] = useState<DocumentSummary | null>(
     null,
@@ -465,8 +470,10 @@ export function HomePage({
             event.preventDefault();
             const name = spaceName.trim();
             if (!name) return;
-            const space = { id: crypto.randomUUID(), name, sources: [] };
-            if (saveSpaces([space, ...spaces])) {
+            const description = spaceDescription.trim();
+            const existing = spaces.find((space) => space.id === editingSpace);
+            const space = existing ? { ...existing, name, description } : { id: crypto.randomUUID(), name, description, sources: [] };
+            if (saveSpaces(existing ? spaces.map((item) => item.id === space.id ? space : item) : [space, ...spaces])) {
               if (documentsOnly) navigate(`/?space=${space.id}`);
               else setParams({ space: space.id });
               setSpaceName("");
@@ -475,7 +482,7 @@ export function HomePage({
           }}
         >
           <h2 id="space-dialog-title" className="text-lg font-semibold">
-            New space
+            {editingSpace ? "Edit space" : "New space"}
           </h2>
           <label className="block text-sm">
             Space name
@@ -486,6 +493,11 @@ export function HomePage({
               required
               autoFocus
             />
+          </label>
+          <label className="block text-sm">
+            Description
+            <textarea value={spaceDescription} onChange={(event) => setSpaceDescription(event.target.value)}
+              maxLength={240} rows={3} className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2" />
           </label>
           {spaceError && (
             <p role="alert" className="text-sm text-red-700">
@@ -501,7 +513,7 @@ export function HomePage({
               Cancel
             </Button>
             <Button type="submit" disabled={!spaceName.trim()}>
-              Create space
+              {editingSpace ? "Save changes" : "Create space"}
             </Button>
           </div>
         </form>
@@ -544,83 +556,28 @@ export function HomePage({
       )}
       <WorkspaceSidebar
         className={`fixed inset-y-0 left-0 z-40 w-64 flex-col overflow-hidden border-r border-neutral-200 bg-neutral-100 lg:flex ${menuOpen ? "flex" : "hidden"}`}
-        documents={recentDocuments}
-        loadingDocuments={loadingDocs}
-        spaces={spaces}
-        currentSpace={selectedSpace?.id}
-        returnTo={returnPath}
-        onClose={() => setMenuOpen(false)}
-        onNavigate={() => setMenuOpen(false)}
-        onSearch={() => {
-          setMenuOpen(false);
-          openSearch();
-        }}
-        onNewSpace={() => {
-          setMenuOpen(false);
-          spaceDialog.current?.showModal();
-        }}
+        documents={recentDocuments} loadingDocuments={loadingDocs} spaces={spaces} currentSpace={selectedSpace?.id} returnTo={returnPath}
+        onClose={() => setMenuOpen(false)} onNavigate={() => setMenuOpen(false)}
+        onSearch={() => { setMenuOpen(false); openSearch(); }}
+        onNewSpace={() => { setMenuOpen(false); openSpaceEditor(); }}
       />
       <main className="px-4 pb-16 pt-5 sm:px-7 lg:ml-64">
-        {shareTarget && (
-          <ShareDocumentDialog
-            documentId={shareTarget.id}
-            title={shareTarget.title}
-            onClose={() => setShareTarget(null)}
-          />
-        )}
-        <dialog
-          ref={moveDialog}
-          onClose={() => setMoveTarget(null)}
-          aria-label="Move to space"
-          className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 shadow-lg backdrop:bg-neutral-900/40"
-        >
+        {shareTarget && <ShareDocumentDialog documentId={shareTarget.id} title={shareTarget.title} onClose={() => setShareTarget(null)} />}
+        <dialog ref={moveDialog} onClose={() => setMoveTarget(null)} aria-label="Move to space"
+          className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 shadow-lg backdrop:bg-neutral-900/40">
           <h2 className="mb-3 font-semibold">Move to space</h2>
-          {spaces.length ? (
-            spaces.map((space) => (
-              <button
-                type="button"
-                key={space.id}
-                className={menuItemClass}
-                onClick={() => {
-                  if (!moveTarget) return;
-                  const id = moveTarget.id;
-                  const next = spaces.map((item) => ({
-                    ...item,
-                    sources:
-                      item.id === space.id
-                        ? [...new Set([...item.sources, id])]
-                        : item.sources.filter((source) => source !== id),
-                  }));
-                  if (saveSpaces(next)) moveDialog.current?.close();
-                }}
-              >
-                {space.name}
-              </button>
-            ))
-          ) : (
-            <button
-              type="button"
-              className={menuItemClass}
-              onClick={() => {
-                moveDialog.current?.close();
-                spaceDialog.current?.showModal();
-              }}
-            >
-              Create a space
-            </button>
-          )}
-          {spaceError && (
-            <p role="alert" className="my-2 text-sm text-red-700">
-              {spaceError}
-            </p>
-          )}
-          <button
-            type="button"
-            className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 text-sm"
-            onClick={() => moveDialog.current?.close()}
-          >
-            Cancel
-          </button>
+          {spaces.length ? spaces.map((space) => <button type="button" key={space.id} className={menuItemClass} onClick={() => {
+            if (!moveTarget) return;
+            const id = moveTarget.id;
+            const next = spaces.map((item) => ({ ...item, sources: item.id === space.id
+              ? [...new Set([...item.sources, id])] : item.sources.filter((source) => source !== id) }));
+            if (saveSpaces(next)) moveDialog.current?.close();
+          }}>{space.name}</button>) : <button type="button" className={menuItemClass} onClick={() => {
+            moveDialog.current?.close();
+            openSpaceEditor();
+          }}>Create a space</button>}
+          {spaceError && <p role="alert" className="my-2 text-sm text-red-700">{spaceError}</p>}
+          <button type="button" className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 text-sm" onClick={() => moveDialog.current?.close()}>Cancel</button>
         </dialog>
         <AnalysisDialog progress={progress} />
         <dialog
@@ -734,17 +691,30 @@ export function HomePage({
           )}
         </dialog>
         <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-8 sm:gap-10">
-          {!documentsOnly && (
+          {selectedSpace && <section aria-label="Space details" className="flex flex-wrap items-start justify-between gap-4 pt-5 sm:pt-10">
+            <div className="min-w-0 flex-1">
+              <h1 className="break-words text-3xl font-semibold tracking-tight text-neutral-900">{selectedSpace.name}</h1>
+              {selectedSpace.description && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-neutral-600">{selectedSpace.description}</p>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" aria-expanded={importSpace === selectedSpace.id} onClick={() => setImportSpace(importSpace === selectedSpace.id ? undefined : selectedSpace.id)} className="rounded-xl bg-indigo-700 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-800">
+                {importSpace === selectedSpace.id ? "Close importer" : "+ Add content"}
+              </button>
+              <OverflowMenu label="Space actions">
+                <button type="button" className={menuItemClass} onClick={() => openSpaceEditor(selectedSpace)}>Edit space</button>
+              </OverflowMenu>
+              <div role="group" aria-label="Space layout" className="flex rounded-lg bg-neutral-100 p-1">
+                {(["list", "grid"] as const).map((view) => <button type="button" key={view} aria-pressed={spaceView === view} onClick={() => setSpaceView(view)} className="rounded-md px-2.5 py-1.5 text-sm capitalize aria-pressed:bg-white aria-pressed:shadow-sm">{view}</button>)}
+              </div>
+            </div>
+          </section>}
+          {!documentsOnly && (!selectedSpace || importSpace === selectedSpace.id) && (
             <>
               <section
                 id="upload-section"
                 className="scroll-mt-24 px-1 py-6 text-center sm:py-10"
               >
-                <h1 className="mb-5 text-3xl font-semibold tracking-tight text-indigo-950 sm:text-4xl">
-                  {selectedSpace
-                    ? selectedSpace.name
-                    : "What are you exploring?"}
-                </h1>
+                {!selectedSpace && <h1 className="mb-5 text-3xl font-semibold tracking-tight text-indigo-950 sm:text-4xl">What are you exploring?</h1>}
                 <form
                   aria-label="Add a source"
                   className="mx-auto max-w-2xl space-y-3 rounded-3xl border border-neutral-200 bg-white p-3 text-left shadow-sm sm:p-4"
@@ -864,7 +834,7 @@ export function HomePage({
                   </div>
                 )}
               </section>
-              <section aria-label="Spaces">
+              {!selectedSpace && <section aria-label="Spaces">
                 <div className="mb-4 flex flex-wrap items-center gap-3">
                   <h2 className="text-xl font-semibold text-indigo-950">
                     Spaces
@@ -878,19 +848,11 @@ export function HomePage({
                     <option value="newest">Newest</option>
                     <option value="name">Name</option>
                   </select>
-                  {selectedSpace && (
-                    <Link
-                      to="/"
-                      className="ml-auto text-sm font-medium text-indigo-700"
-                    >
-                      Clear space filter
-                    </Link>
-                  )}
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   <button
                     type="button"
-                    onClick={() => spaceDialog.current?.showModal()}
+                    onClick={() => openSpaceEditor()}
                     className="flex min-h-24 items-center gap-3 rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/50 p-4 text-left font-medium text-indigo-900 hover:bg-indigo-50"
                   >
                     <span
@@ -905,9 +867,6 @@ export function HomePage({
                     <Link
                       key={space.id}
                       to={`/?space=${space.id}`}
-                      aria-current={
-                        selectedSpace?.id === space.id ? "page" : undefined
-                      }
                       className="min-h-24 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm hover:border-indigo-300 aria-[current=page]:border-indigo-400"
                     >
                       <span className="block break-words font-medium">
@@ -929,7 +888,7 @@ export function HomePage({
                     {spaceError}
                   </p>
                 )}
-              </section>
+              </section>}
             </>
           )}
           <section
@@ -1001,50 +960,30 @@ export function HomePage({
                 </select>
               )}
             </div>
-            {loadingDocs ? (
+            {loadingDocs ? selectedSpace ? (
+              <div role="status" aria-label="Loading space sources" className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 motion-safe:animate-pulse">
+                {[0, 1, 2, 3].map((row) => <div key={row} aria-hidden="true" className="flex items-center gap-3 px-4 py-5">
+                  <span className="size-5 rounded bg-neutral-100" /><span className="h-4 w-2/5 rounded bg-neutral-100" /><span className="ml-auto h-4 w-16 rounded bg-neutral-100" />
+                </div>)}
+              </div>
+            ) : (
               <div className="flex justify-center py-12">
                 <LoadingSpinner label="Loading documents..." />
               </div>
             ) : visibleDocuments.length > 0 ? (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className={selectedSpace && spaceView === "list" ? "grid gap-2" : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"}>
                 {visibleDocuments.map((doc) => (
                   <Card
                     key={doc.id}
-                    className="relative p-5 flex flex-col justify-between h-40 bg-white border border-[#EAEAE8] hover:border-primary-300 hover:shadow-md transition-all group"
+                    className={`relative flex flex-col justify-between bg-white border border-neutral-200 hover:border-primary-300 transition-all group ${selectedSpace && spaceView === "list" ? "min-h-24 px-4 py-3" : "h-40 p-5"}`}
                   >
                     <div className="absolute right-3 top-3 z-10 has-[[open]]:z-30">
                       <OverflowMenu label={`Actions for ${doc.title}`}>
-                        <DocumentMenuAction
-                          action="move"
-                          onClick={() => {
-                            setSpaceError("");
-                            setMoveTarget(doc);
-                          }}
-                        />
-                        <DocumentMenuAction
-                          action="share"
-                          onClick={() => setShareTarget(doc)}
-                        />
-                        <DocumentMenuAction
-                          action="edit"
-                          onClick={() => {
-                            setDisplayName(doc.title);
-                            setRenameError("");
-                            setRenameTarget(doc);
-                          }}
-                        />
-                        <div
-                          className="my-1 h-px bg-neutral-200/80"
-                          aria-hidden="true"
-                        />
-                        <DocumentMenuAction
-                          action="delete"
-                          disabled={deleting !== null}
-                          onClick={() => {
-                            setDeleteError("");
-                            setDeleteTarget(doc);
-                          }}
-                        />
+                        <DocumentMenuAction action="move" onClick={() => { setSpaceError(""); setMoveTarget(doc); }} />
+                        <DocumentMenuAction action="share" onClick={() => setShareTarget(doc)} />
+                        <DocumentMenuAction action="edit" onClick={() => { setDisplayName(doc.title); setRenameError(""); setRenameTarget(doc); }} />
+                        <div className="my-1 h-px bg-neutral-200/80" aria-hidden="true" />
+                        <DocumentMenuAction action="delete" disabled={deleting !== null} onClick={() => { setDeleteError(""); setDeleteTarget(doc); }} />
                       </OverflowMenu>
                     </div>
                     <div className="pr-20">
@@ -1124,10 +1063,13 @@ export function HomePage({
                 </h3>
                 <p className="mt-1 text-[14px] text-[#6B6B67]">
                   {selectedSpace
-                    ? "Add a saved source or import a new one above."
+                    ? "Add a saved source or import a file, link, or pasted text."
                     : "Upload a file, add a link, or paste text to begin."}
                 </p>
               </div>
+            )}
+            {selectedSpace && !loadingDocs && !selectedSpace.sources.some((id) => documents.some((doc) => doc.id === id)) && importSpace !== selectedSpace.id && (
+              <div className="flex justify-center"><Button variant="secondary" onClick={() => setImportSpace(selectedSpace.id)}>Add content to this space</Button></div>
             )}
             {!showAll && matchingDocuments.length > visibleDocuments.length && (
               <Button variant="secondary" onClick={() => setShowAll(true)}>
