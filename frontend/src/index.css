@@ -12,27 +12,37 @@
   --color-primary-800: #3730a3;
   --color-primary-900: #312e81;
 
-  --color-neutral-bg: #F7F7F5;
+  --color-neutral-bg: #f7f7f5;
   --color-neutral-text: #111111;
-  --color-neutral-muted: #6B6B67;
-  
+  --color-neutral-muted: #6b6b67;
+
   --font-sans: "Geist Variable", system-ui, sans-serif;
   --font-mono: "Geist Mono", "Menlo", monospace;
-  
+
   --radius-xl: 12px;
   --radius-2xl: 16px;
-  
+
   --animate-fade-in: fadeIn 150ms ease-out;
   --animate-slide-up: slideUp 150ms ease-out;
-  
+
   @keyframes fadeIn {
-    0% { opacity: 0; }
-    100% { opacity: 1; }
+    0% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
   }
-  
+
   @keyframes slideUp {
-    0% { opacity: 0; transform: translateY(4px); }
-    100% { opacity: 1; transform: translateY(0); }
+    0% {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 }
 
@@ -56,13 +66,19 @@ body {
 }
 
 @layer base {
-  a[href], button, summary, [role="button"], [role="link"],
+  a[href],
+  button,
+  summary,
+  [role="button"],
+  [role="link"],
   input:is([type="button"], [type="submit"], [type="reset"], [type="file"]),
   input::file-selector-button {
     cursor: pointer;
   }
 
-  button:disabled, input:disabled, [aria-disabled="true"] {
+  button:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
     cursor: not-allowed;
   }
 }
