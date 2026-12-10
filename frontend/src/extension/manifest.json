@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Add to Folio",
+  "version": "1.0.0",
+  "description": "Open the current website in Folio’s source importer.",
+  "permissions": ["activeTab"],
+  "action": { "default_popup": "popup.html" }
+}

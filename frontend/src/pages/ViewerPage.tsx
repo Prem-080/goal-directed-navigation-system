@@ -1,3 +1,5 @@
+import { WorkspaceSidebar } from "../components/WorkspaceSidebar";
+import { loadSpaces } from "../utils/workspaceSpaces";
 import { ChatComposer } from "../components/ChatComposer";
 import { DocumentChat } from "../components/DocumentChat";
 import { PdfReader } from "../components/MobilePdfReader";
@@ -267,30 +269,10 @@ function InsightsPanel({
 }
 
 const readerTools = [
-  {
-    id: "search",
-    name: "Search",
-    description: "Find passages by meaning or keyword",
-    icon: "M21 21l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
-  },
-  {
-    id: "summary",
-    name: "Summary",
-    description: "Review matches and ask follow-ups",
-    icon: "M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h5",
-  },
-  {
-    id: "contents",
-    name: "Contents",
-    description: "Jump to a section or page",
-    icon: "M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10",
-  },
-  {
-    id: "related",
-    name: "Related",
-    description: "Explore connections between passages",
-    icon: "M7 7h10v10H7zM7 12H3m18 0h-4m-5-5V3m0 18v-4",
-  },
+  { id: "search", name: "Search", description: "Find passages by meaning or keyword", icon: "M21 21l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" },
+  { id: "summary", name: "Summary", description: "Review matches and ask follow-ups", icon: "M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h5" },
+  { id: "contents", name: "Contents", description: "Jump to a section or page", icon: "M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10" },
+  { id: "related", name: "Related", description: "Explore connections between passages", icon: "M7 7h10v10H7zM7 12H3m18 0h-4m-5-5V3m0 18v-4" },
 ] as const;
 
 // ─── Main ViewerPage ──────────────────────────────────────────────────────────
@@ -309,9 +291,7 @@ function ReaderWorkspace() {
   const [outline, setOutline] = useState<DocumentOutline | undefined>(
     state?.outline,
   );
-  const [mobilePane, setMobilePane] = useState<"library" | "source" | "tools">(
-    "source",
-  );
+  const [mobilePane, setMobilePane] = useState<"library" | "source" | "tools">("source");
   type Tool = "tools" | (typeof readerTools)[number]["id"] | "chat";
   type WorkspaceTab = { id: number; tool: Tool; question?: string };
   const [tabs, setTabs] = useState<WorkspaceTab[]>([{ id: 1, tool: "tools" }]);
@@ -320,6 +300,7 @@ function ReaderWorkspace() {
   const tool = tabs.find((tab) => tab.id === selectedTab)?.tool || "tools";
   const [question, setQuestion] = useState("");
   const [libraryOpen, setLibraryOpen] = useState(true);
+  const [spaces] = useState(loadSpaces);
   const [toolsWidth, setToolsWidth] = useState<number>();
   const workspace = useRef<HTMLDivElement>(null);
   function addTab(next: Tool, question?: string) {
@@ -345,46 +326,26 @@ function ReaderWorkspace() {
   }
   function resizeTools(width: number) {
     const available = workspace.current?.clientWidth || window.innerWidth;
-    const libraryWidth =
-      available >= 1024 && libraryOpen ? (available >= 1280 ? 240 : 208) : 0;
-    setToolsWidth(
-      Math.min(
-        Math.max(240, available - libraryWidth - 330),
-        Math.max(240, width),
-      ),
-    );
+    const libraryWidth = available >= 1024 && libraryOpen ? 256 : 0;
+    setToolsWidth(Math.min(Math.max(240, available - libraryWidth - 330), Math.max(240, width)));
   }
   const [library, setLibrary] = useState<DocumentSummary[]>([]);
   const [history, setHistory] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
-    api
-      .listDocuments()
-      .then((documents) => {
-        if (active) setLibrary(documents);
-      })
-      .catch(() => {});
+    api.listDocuments().then((documents) => {
+      if (active) setLibrary(documents);
+    }).catch(() => {});
     if (documentId) {
       try {
-        const saved: unknown = JSON.parse(
-          localStorage.getItem("folio.reader.history") || "[]",
-        );
-        const recent = Array.isArray(saved)
-          ? saved.filter((id): id is string => typeof id === "string")
-          : [];
-        const next = [
-          documentId,
-          ...recent.filter((id) => id !== documentId),
-        ].slice(0, 30);
+        const saved: unknown = JSON.parse(localStorage.getItem("folio.reader.history") || "[]");
+        const recent = Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : [];
+        const next = [documentId, ...recent.filter((id) => id !== documentId)].slice(0, 30);
         setHistory(next);
         localStorage.setItem("folio.reader.history", JSON.stringify(next));
-      } catch {
-        setHistory([documentId]);
-      }
+      } catch { setHistory([documentId]); }
     }
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [documentId]);
   const [query, setQuery] = useState(state?.query || "");
   const [assistantSearch, setAssistantSearch] = useState<{
@@ -591,8 +552,7 @@ function ReaderWorkspace() {
     );
 
   const isDocx =
-    outline.sourceType === "document" &&
-    /\.docx$/i.test(outline.originalTitle || outline.title);
+    outline.sourceType === "document" && /\.docx$/i.test(outline.originalTitle || outline.title);
   const isPdf = outline.sourceType === "pdf";
   const isUploadedDocument = outline.sourceType === "document";
   const page = activeResult?.sourceLocation?.match(/Page\s+(\d+)/i)?.[1];
@@ -621,11 +581,7 @@ function ReaderWorkspace() {
                 mobilePane === pane && "bg-white text-primary-700 shadow-sm",
               )}
             >
-              {pane === "library"
-                ? "Library"
-                : pane === "source"
-                  ? "Source"
-                  : "Tools"}
+              {pane === "library" ? "Library" : pane === "source" ? "Source" : "Tools"}
             </button>
           ))}
         </div>
@@ -641,88 +597,21 @@ function ReaderWorkspace() {
         )}
       </nav>
       <div ref={workspace} className="flex min-h-0 flex-1">
-        <aside
-          aria-label="Document library"
+        <WorkspaceSidebar
           className={cn(
-            "w-full shrink-0 flex-col overflow-y-auto border-r border-neutral-200 bg-indigo-50/50 px-4 py-5 lg:w-52 xl:w-60",
+            "w-full shrink-0 flex-col overflow-y-auto border-r border-indigo-100 bg-[#f4f5fc] px-3 py-4 lg:w-64",
             mobilePane === "library" ? "flex md:hidden" : "hidden",
             libraryOpen && "lg:flex",
           )}
-        >
-          <div className="mb-4 hidden items-center justify-between lg:flex">
-            {backLink}
-            <button
-              type="button"
-              aria-label="Close sidebar"
-              onClick={() => setLibraryOpen(false)}
-              className="rounded-lg px-3 py-2 hover:bg-white"
-            >
-              «
-            </button>
-          </div>
-          <div className="mb-2 text-lg font-semibold tracking-tight text-indigo-950">
-            Folio
-          </div>
-          <nav
-            aria-label="Workspace"
-            className="grid gap-1 border-b border-indigo-100 pb-4 text-sm font-medium"
-          >
-            <Link to="/" className="rounded-lg px-2 py-2 hover:bg-white">
-              Add a source
-            </Link>
-            <a
-              href="#reader-history"
-              className="rounded-lg px-2 py-2 hover:bg-white"
-            >
-              History
-            </a>
-            <Link to="/pdfs" className="rounded-lg px-2 py-2 hover:bg-white">
-              Search multiple PDFs
-            </Link>
-          </nav>
-          <h2
-            id="reader-history"
-            className="mb-2 mt-5 px-2 text-xs font-semibold uppercase tracking-wide text-neutral-600"
-          >
-            Recently viewed
-          </h2>
-          <Link
-            to={`/viewer/${documentId}/overview`}
-            state={{ outline, returnTo: state?.returnTo }}
-            className="block truncate rounded-lg bg-indigo-100 px-2 py-2 text-sm font-medium text-indigo-950"
-            title={outline.title}
-            aria-current="true"
-          >
-            {outline.title}
-          </Link>
-          {history
-            .filter((id) => id !== documentId)
-            .map((id) => library.find((item) => item.id === id))
-            .filter((item): item is DocumentSummary => Boolean(item))
-            .map((item) => (
-              <Link
-                key={item.id}
-                to={`/viewer/${item.id}/overview`}
-                state={{ returnTo: state?.returnTo }}
-                className="block truncate rounded-lg px-2 py-2 text-sm text-neutral-700 hover:bg-white"
-                title={item.title}
-              >
-                {item.title}
-              </Link>
-            ))}
-        </aside>
+          documents={[{ id: documentId, title: outline.title }, ...history.filter((id) => id !== documentId)
+            .map((id) => library.find((item) => item.id === id)).filter((item): item is DocumentSummary => Boolean(item))]}
+          spaces={spaces} currentDocument={documentId} returnTo={state?.returnTo || "/"}
+          back={backLink} onClose={() => { setLibraryOpen(false); setMobilePane("source"); }}
+        />
 
         {/* ── Center: document viewer ── */}
-        {!libraryOpen && (
-          <button
-            type="button"
-            aria-label="Open sidebar"
-            onClick={() => setLibraryOpen(true)}
-            className="hidden shrink-0 self-start rounded-lg p-2 text-indigo-900 hover:bg-indigo-100 lg:block"
-          >
-            »
-          </button>
-        )}
+        {!libraryOpen && <button type="button" aria-label="Open sidebar" onClick={() => setLibraryOpen(true)}
+          className="hidden shrink-0 self-start rounded-lg p-2 text-indigo-900 hover:bg-indigo-100 lg:block">»</button>}
         <main
           className={cn(
             "relative min-w-0 flex-1 bg-white md:block md:border-r md:border-neutral-200",
@@ -793,12 +682,8 @@ function ReaderWorkspace() {
                 <LoadingSpinner label="Opening preloaded PDF…" />
               </div>
             ) : (
-              <PdfReader
-                key={pdfSource}
-                url={pdfSource}
-                targetPage={Number(page) || 1}
-                targetId={activeResult?.id}
-              />
+              <PdfReader key={pdfSource} url={pdfSource} targetPage={Number(page) || 1}
+                targetId={activeResult?.id} />
             )
           ) : isDocx ? (
             <DocxReader
@@ -817,387 +702,255 @@ function ReaderWorkspace() {
           )}
         </main>
 
-        <div
-          role="separator"
-          aria-label="Resize tools panel"
-          aria-orientation="vertical"
-          tabIndex={0}
+        <div role="separator" aria-label="Resize tools panel" aria-orientation="vertical" tabIndex={0}
           className="hidden w-2 shrink-0 cursor-col-resize touch-none bg-neutral-100 hover:bg-indigo-300 focus-visible:bg-indigo-300 md:block"
-          onPointerDown={(event) =>
-            event.currentTarget.setPointerCapture(event.pointerId)
-          }
+          onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
           onPointerMove={(event) => {
-            if (
-              event.currentTarget.hasPointerCapture(event.pointerId) &&
-              workspace.current
-            )
-              resizeTools(
-                workspace.current.getBoundingClientRect().right - event.clientX,
-              );
+            if (event.currentTarget.hasPointerCapture(event.pointerId) && workspace.current)
+              resizeTools(workspace.current.getBoundingClientRect().right - event.clientX);
           }}
           onKeyDown={(event) => {
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
             event.preventDefault();
-            const current =
-              event.currentTarget.nextElementSibling?.clientWidth || 350;
+            const current = event.currentTarget.nextElementSibling?.clientWidth || 350;
             resizeTools(current + (event.key === "ArrowLeft" ? 24 : -24));
-          }}
-        />
-        <aside
-          aria-label="Reader tools"
-          style={
-            toolsWidth
-              ? ({ "--tools-width": `${toolsWidth}px` } as React.CSSProperties)
-              : undefined
-          }
-          className={cn(
-            "min-h-0 w-full shrink-0 flex-col bg-white md:flex md:w-[var(--tools-width,min(38vw,420px))] md:max-w-[calc(100%-330px)] lg:max-w-[calc(100%-330px)]",
-            mobilePane === "tools" ? "flex" : "hidden",
-          )}
-        >
+          }} />
+        <aside aria-label="Reader tools" style={toolsWidth ? { "--tools-width": `${toolsWidth}px` } as React.CSSProperties : undefined} className={cn(
+          "min-h-0 w-full shrink-0 flex-col bg-white md:flex md:w-[var(--tools-width,min(38vw,420px))] md:max-w-[calc(100%-330px)] lg:max-w-[calc(100%-330px)]",
+          mobilePane === "tools" ? "flex" : "hidden",
+        )}>
           <header className="shrink-0 border-b border-neutral-200 px-3 pt-3">
             <div className="flex items-center gap-2">
               <div className="hidden md:block lg:hidden">{backLink}</div>
-              <p
-                className="truncate text-sm font-semibold"
-                title={outline.title}
-              >
-                {outline.title}
-              </p>
+              <p className="truncate text-sm font-semibold" title={outline.title}>{outline.title}</p>
             </div>
-            <nav
-              aria-label="Study tools"
-              className="mt-2 flex gap-1 overflow-x-auto pb-2"
-            >
+            <nav aria-label="Study tools" className="mt-2 flex gap-1 overflow-x-auto pb-2">
               {tabs.map((tab) => (
-                <div
-                  key={tab.id}
-                  className={cn(
-                    "flex shrink-0 items-center rounded-lg border",
-                    selectedTab === tab.id
-                      ? "border-indigo-200 bg-indigo-50 text-indigo-950"
-                      : "border-neutral-200 text-neutral-600",
-                  )}
-                >
-                  <button
-                    type="button"
-                    aria-pressed={selectedTab === tab.id}
-                    onClick={() => setSelectedTab(tab.id)}
-                    className="px-2 py-2 text-xs font-medium"
-                  >
-                    {tab.tool === "tools"
-                      ? "Tools"
-                      : tab.tool === "chat"
-                        ? "Chat"
-                        : readerTools.find((item) => item.id === tab.tool)
-                            ?.name}
+                <div key={tab.id} className={cn("flex shrink-0 items-center rounded-lg border", selectedTab === tab.id ? "border-indigo-200 bg-indigo-50 text-indigo-950" : "border-neutral-200 text-neutral-600")}>
+                  <button type="button" aria-pressed={selectedTab === tab.id} onClick={() => setSelectedTab(tab.id)} className="px-2 py-2 text-xs font-medium">
+                    {tab.tool === "tools" ? "Tools" : tab.tool === "chat" ? "Chat" : readerTools.find((item) => item.id === tab.tool)?.name}
                   </button>
-                  <button
-                    type="button"
-                    aria-label={`Close ${tab.tool} tab`}
-                    onClick={() => closeTab(tab.id)}
-                    className="px-2 py-1 text-sm hover:text-indigo-800"
-                  >
-                    ×
-                  </button>
+                  <button type="button" aria-label={`Close ${tab.tool} tab`} onClick={() => closeTab(tab.id)} className="px-2 py-1 text-sm hover:text-indigo-800">×</button>
                 </div>
               ))}
-              <button
-                type="button"
-                aria-label="Open new tools tab"
-                onClick={() => addTab("tools")}
-                className="shrink-0 rounded-lg px-3 text-lg hover:bg-indigo-50"
-              >
-                +
-              </button>
+              <button type="button" aria-label="Open new tools tab" onClick={() => addTab("tools")} className="shrink-0 rounded-lg px-3 text-lg hover:bg-indigo-50">+</button>
             </nav>
           </header>
-          {tool === "tools" && (
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
-              <h2 className="mb-3 text-sm font-semibold">Study tools</h2>
-              <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
-                {readerTools.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => addTab(item.id)}
-                    aria-label={item.name}
-                    title={item.description}
-                    className="flex min-h-16 min-w-0 items-center gap-2 rounded-2xl border border-neutral-200 bg-white px-2.5 py-2 text-left shadow-sm hover:border-indigo-300 hover:bg-indigo-50"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      className="size-8 shrink-0 rounded-xl bg-indigo-100 p-1.5 text-indigo-700"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d={item.icon} />
-                    </svg>
-                    <span className="min-w-0 break-words text-sm font-medium">
-                      {item.name}
-                    </span>
-                  </button>
-                ))}
-              </div>
+          {tool === "tools" && <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <h2 className="mb-3 text-sm font-semibold">Study tools</h2>
+            <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+              {readerTools.map((item) => (
+                <button key={item.id} type="button" onClick={() => addTab(item.id)} aria-label={item.name} title={item.description}
+                  className="flex min-h-16 min-w-0 items-center gap-2 rounded-2xl border border-neutral-200 bg-white px-2.5 py-2 text-left shadow-sm hover:border-indigo-300 hover:bg-indigo-50">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-8 shrink-0 rounded-xl bg-indigo-100 p-1.5 text-indigo-700" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={item.icon} /></svg>
+                  <span className="min-w-0 break-words text-sm font-medium">{item.name}</span>
+                </button>
+              ))}
             </div>
-          )}
-          {tool === "search" && (
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <div className="border-b border-neutral-200 p-4">
-                <div className="mb-4 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-[15px] font-semibold text-[#111111]">
-                      {outline.title}
-                    </p>
-                    <p className="mt-0.5 text-[12px] text-[#6B6B67]">
-                      {isPdf
-                        ? "PDF document"
-                        : isUploadedDocument
-                          ? "Uploaded document"
-                          : "Website source"}
-                    </p>
-                  </div>
-                  <Badge
-                    variant="info"
-                    size="sm"
-                    className="bg-primary-50 text-primary-700 border-primary-200"
-                  >
-                    Source
-                  </Badge>
-                </div>
-                <div className="flex gap-2">
-                  <div className="min-w-0 flex-1">
-                    <Input
-                      placeholder="Search semantic meaning..."
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && search()}
-                      disabled={searching}
-                      className="bg-white border-[#EAEAE8] focus:border-primary-500 focus:ring-primary-500 rounded-lg text-sm"
-                    />
-                  </div>
-                  <Button
-                    size="sm"
-                    onClick={() => void search()}
-                    loading={searching}
-                    disabled={
-                      !query.trim() && (mode !== "hybrid" || !goal.trim())
-                    }
-                    className="bg-primary-600 hover:bg-primary-700 text-white rounded-lg px-4"
-                  >
-                    Search
-                  </Button>
-                </div>
-                <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.15em] text-[#6B6B67]">
-                  Semantic search enabled
+          </div>}
+          {tool === "search" && <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="border-b border-neutral-200 p-4">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-[15px] font-semibold text-[#111111]">
+                  {outline.title}
+                </p>
+                <p className="mt-0.5 text-[12px] text-[#6B6B67]">
+                  {isPdf
+                    ? "PDF document"
+                    : isUploadedDocument
+                      ? "Uploaded document"
+                      : "Website source"}
                 </p>
               </div>
+              <Badge
+                variant="info"
+                size="sm"
+                className="bg-primary-50 text-primary-700 border-primary-200"
+              >
+                Source
+              </Badge>
+            </div>
+            <div className="flex gap-2">
+              <div className="min-w-0 flex-1">
+                <Input
+                  placeholder="Search semantic meaning..."
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && search()}
+                  disabled={searching}
+                  className="bg-white border-[#EAEAE8] focus:border-primary-500 focus:ring-primary-500 rounded-lg text-sm"
+                />
+              </div>
+              <Button
+                size="sm"
+                onClick={() => void search()}
+                loading={searching}
+                disabled={!query.trim() && (mode !== "hybrid" || !goal.trim())}
+                className="bg-primary-600 hover:bg-primary-700 text-white rounded-lg px-4"
+              >
+                Search
+              </Button>
+            </div>
+            <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.15em] text-[#6B6B67]">
+              Semantic search enabled
+            </p>
+          </div>
 
-              {mode === "hybrid" && (
-                <label className="mx-5 my-2 block text-sm font-medium">
-                  Reading goal
-                  <Input
-                    value={goal}
-                    onChange={(event) => setGoal(event.target.value)}
-                    placeholder="Where do you want to get to?"
-                  />
+          {mode === "hybrid" && (
+            <label className="mx-5 my-2 block text-sm font-medium">
+              Reading goal
+              <Input
+                value={goal}
+                onChange={(event) => setGoal(event.target.value)}
+                placeholder="Where do you want to get to?"
+              />
+            </label>
+          )}
+          {path.length > 0 && (
+            <details open className="mx-5 mb-2 rounded border p-2 text-sm">
+              <summary className="cursor-pointer font-semibold">
+                Reading path · {path.length} passages
+              </summary>
+              {routes.length > 1 && (
+                <label className="my-2 block">
+                  Route and destination
+                  <select
+                    className="w-full rounded border p-1"
+                    value={routeIndex}
+                    onChange={(event) => {
+                      const index = Number(event.target.value);
+                      setRouteIndex(index);
+                      setPath(routes[index].steps);
+                    }}
+                  >
+                    {routes.map((route, index) => (
+                      <option
+                        key={route.targetId + (route.label || "")}
+                        value={index}
+                      >
+                        {route.label ? route.label + " · " : ""}
+                        {route.targetTitle} · {route.sourceLocation}
+                      </option>
+                    ))}
+                  </select>
                 </label>
               )}
-              {path.length > 0 && (
-                <details open className="mx-5 mb-2 rounded border p-2 text-sm">
-                  <summary className="cursor-pointer font-semibold">
-                    Reading path · {path.length} passages
-                  </summary>
-                  {routes.length > 1 && (
-                    <label className="my-2 block">
-                      Route and destination
-                      <select
-                        className="w-full rounded border p-1"
-                        value={routeIndex}
-                        onChange={(event) => {
-                          const index = Number(event.target.value);
-                          setRouteIndex(index);
-                          setPath(routes[index].steps);
-                        }}
-                      >
-                        {routes.map((route, index) => (
-                          <option
-                            key={route.targetId + (route.label || "")}
-                            value={index}
-                          >
-                            {route.label ? route.label + " · " : ""}
-                            {route.targetTitle} · {route.sourceLocation}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  <ol className="list-decimal pl-5 max-h-40 overflow-auto">
-                    {path.map((step) => (
-                      <li
-                        key={step.nodeId}
-                        className={
-                          step.nodeId === activeResult?.id
-                            ? "font-semibold text-primary-700"
-                            : ""
-                        }
-                      >
-                        <button
-                          className="text-left underline"
-                          onClick={() => goTo(step.nodeId)}
-                        >
-                          {step.title}
-                        </button>{" "}
-                        <span>{step.reason}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              )}
-              {searchError && (
-                <p role="alert" className="px-5 text-sm text-red-700">
-                  {searchError}
-                </p>
-              )}
-              <label className="mx-5 my-2 block text-sm font-medium">
-                Search mode
-                <span className="relative mt-1 block">
-                  <select
-                    className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-[#EAEAE8] bg-white py-2 pl-3 pr-9 text-sm text-neutral-800 hover:border-primary-300 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                    value={mode}
-                    onChange={(event) => setMode(event.target.value)}
+              <ol className="list-decimal pl-5 max-h-40 overflow-auto">
+                {path.map((step) => (
+                  <li
+                    key={step.nodeId}
+                    className={
+                      step.nodeId === activeResult?.id
+                        ? "font-semibold text-primary-700"
+                        : ""
+                    }
                   >
-                    <option value="hybrid">Guided hybrid</option>
-                    <option value="semantic">Semantic</option>
-                    <option value="keyword">Keyword</option>
-                  </select>
-                  <svg
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 20 20"
-                    fill="none"
-                  >
-                    <path
-                      d="m5 8 5 5 5-5"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </span>
-              </label>
-              <div className="p-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
-                {results.length === 0 ? (
-                  <div className="px-4 py-8 text-center">
-                    <p className="text-sm leading-6 text-[#6B6B67]">
-                      Search for a concept, phrase, or question. The system
-                      finds meaning, not just keywords.
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-2">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#6B6B67]">
-                        {results.length} matches
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setTool("summary")}
-                        className="rounded-lg px-2 py-2 text-xs font-medium text-indigo-800 hover:bg-indigo-50"
-                      >
-                        View summary
-                      </button>
-                    </div>
-                    <div className="space-y-1">
-                      {results.map((result) => (
-                        <ResultCard
-                          key={result.id}
-                          result={result}
-                          active={activeResult?.id === result.id}
-                          query={query}
-                          onClick={() => goTo(result.id)}
-                        />
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-          <ReaderAssistant
-            documentId={documentId}
-            search={assistantSearch}
-            onJump={goTo}
-            visible={tool === "summary"}
-          />
-          {tool === "contents" && (
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
-              <h2 className="mb-3 text-sm font-semibold">Document contents</h2>
-              <ol className="space-y-1">
-                {outline.nodes.map((node) => (
-                  <li key={node.id}>
                     <button
-                      type="button"
-                      onClick={() => goTo(node.id)}
-                      aria-current={nodeId === node.id ? "location" : undefined}
-                      className="block w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-indigo-50 aria-[current=location]:bg-indigo-100"
+                      className="text-left underline"
+                      onClick={() => goTo(step.nodeId)}
                     >
-                      <span className="block truncate">{node.title}</span>
-                      {node.sourceLocation && (
-                        <span className="text-xs text-neutral-600">
-                          {node.sourceLocation}
-                        </span>
-                      )}
-                    </button>
+                      {step.title}
+                    </button>{" "}
+                    <span>{step.reason}</span>
                   </li>
                 ))}
               </ol>
-            </div>
+            </details>
           )}
-          {tool === "related" && (
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">
-              <InsightsPanel
-                semanticContext={semanticContext}
-                loading={loadingContext}
-                query={query}
-                onConceptClick={(concept) => {
-                  setTool("search");
-                  handleConceptClick(concept);
-                }}
-                onSectionClick={handleSelectRelatedSection}
-              />
-            </div>
+          {searchError && (
+            <p role="alert" className="px-5 text-sm text-red-700">
+              {searchError}
+            </p>
           )}
-          {tabs
-            .filter((tab) => tab.tool === "chat")
-            .map((tab) => (
-              <DocumentChat
-                key={tab.id}
-                documentId={documentId}
-                title={outline.title}
-                initialQuestion={tab.question || ""}
-                active={tab.id === selectedTab}
-                onJump={goTo}
-              />
-            ))}
-          {tool !== "chat" && (
-            <ChatComposer
-              title={outline.title}
-              value={question}
-              onChange={setQuestion}
-              onSend={(message) => {
-                addTab("chat", message);
-                setQuestion("");
-              }}
-            />
-          )}
+          <label className="mx-5 my-2 block text-sm font-medium">
+            Search mode
+            <span className="relative mt-1 block">
+              <select
+                className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-[#EAEAE8] bg-white py-2 pl-3 pr-9 text-sm text-neutral-800 hover:border-primary-300 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                value={mode}
+                onChange={(event) => setMode(event.target.value)}
+              >
+                <option value="hybrid">Guided hybrid</option>
+                <option value="semantic">Semantic</option>
+                <option value="keyword">Keyword</option>
+              </select>
+              <svg
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500"
+                width="16"
+                height="16"
+                viewBox="0 0 20 20"
+                fill="none"
+              >
+                <path
+                  d="m5 8 5 5 5-5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+          </label>
+          <div className="p-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
+            {results.length === 0 ? (
+              <div className="px-4 py-8 text-center">
+                <p className="text-sm leading-6 text-[#6B6B67]">
+                  Search for a concept, phrase, or question. The system finds
+                  meaning, not just keywords.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#6B6B67]">
+                    {results.length} matches
+                  </p>
+                  <button type="button" onClick={() => setTool("summary")} className="rounded-lg px-2 py-2 text-xs font-medium text-indigo-800 hover:bg-indigo-50">
+                    View summary
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {results.map((result) => (
+                    <ResultCard
+                      key={result.id}
+                      result={result}
+                      active={activeResult?.id === result.id}
+                      query={query}
+                      onClick={() => goTo(result.id)}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+          </div>}
+          <ReaderAssistant documentId={documentId} search={assistantSearch} onJump={goTo} visible={tool === "summary"} />
+          {tool === "contents" && <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <h2 className="mb-3 text-sm font-semibold">Document contents</h2>
+            <ol className="space-y-1">
+              {outline.nodes.map((node) => <li key={node.id}>
+                <button type="button" onClick={() => goTo(node.id)} aria-current={nodeId === node.id ? "location" : undefined}
+                  className="block w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-indigo-50 aria-[current=location]:bg-indigo-100">
+                  <span className="block truncate">{node.title}</span>
+                  {node.sourceLocation && <span className="text-xs text-neutral-600">{node.sourceLocation}</span>}
+                </button>
+              </li>)}
+            </ol>
+          </div>}
+          {tool === "related" && <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <InsightsPanel semanticContext={semanticContext} loading={loadingContext} query={query}
+              onConceptClick={(concept) => { setTool("search"); handleConceptClick(concept); }}
+              onSectionClick={handleSelectRelatedSection} />
+          </div>}
+          {tabs.filter((tab) => tab.tool === "chat").map((tab) => (
+            <DocumentChat key={tab.id} documentId={documentId} title={outline.title} initialQuestion={tab.question || ""} active={tab.id === selectedTab} onJump={goTo} />
+          ))}
+          {tool !== "chat" && <ChatComposer title={outline.title} value={question} onChange={setQuestion} onSend={(message) => {
+            addTab("chat", message);
+            setQuestion("");
+          }} />}
         </aside>
       </div>
     </div>

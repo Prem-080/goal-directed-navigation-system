@@ -1,3 +1,5 @@
+import { WorkspaceSidebar } from "../components/WorkspaceSidebar";
+import { loadSpaces, spacesKey, type Space } from "../utils/workspaceSpaces";
 import { primeReader } from "../api/preload";
 import { AnalysisDialog } from "../components/AnalysisDialog";
 import type { AnalysisProgress } from "../components/AnalysisDialog";
@@ -15,27 +17,6 @@ import { ErrorState } from "../components/ErrorState";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { api } from "../api/client";
 import type { DocumentSummary } from "../types";
-
-type Space = { id: string; name: string; sources: string[] };
-const spacesKey = "folio.workspace.spaces";
-
-function loadSpaces(): Space[] {
-  try {
-    const entries: unknown = JSON.parse(
-      localStorage.getItem(spacesKey) || "[]",
-    );
-    if (!Array.isArray(entries)) return [];
-    return entries.filter(
-      (space): space is Space =>
-        typeof space?.id === "string" &&
-        typeof space?.name === "string" &&
-        Array.isArray(space.sources) &&
-        space.sources.every((id: unknown) => typeof id === "string"),
-    );
-  } catch {
-    return [];
-  }
-}
 
 export function HomePage({
   documentsOnly = false,
@@ -161,7 +142,17 @@ export function HomePage({
         stage: stage.stage,
         percent: Math.round(stage.percent * 0.95),
       });
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(() => params.get("import") || "");
+  useEffect(() => {
+    if (params.get("search") === "1") openSearch();
+    if (params.get("newSpace") === "1" && !spaceDialog.current?.open) spaceDialog.current?.showModal();
+    if (params.has("search") || params.has("newSpace")) {
+      const next = new URLSearchParams(params);
+      next.delete("search");
+      next.delete("newSpace");
+      setParams(next, { replace: true });
+    }
+  }, [openSearch, params, setParams]);
   const [analyzing, setAnalyzing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -537,136 +528,13 @@ export function HomePage({
           className="fixed inset-0 z-30 bg-slate-950/35 lg:hidden"
         />
       )}
-      <aside
-        aria-label="Workspace"
+      <WorkspaceSidebar
         className={`fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto border-r border-indigo-100 bg-[#f4f5fc] px-3 py-4 lg:block ${menuOpen ? "block" : "hidden"}`}
-      >
-        <div className="mb-5 flex items-center justify-between px-2">
-          <Link
-            to="/"
-            onClick={() => setMenuOpen(false)}
-            className="flex items-center gap-2 text-lg font-semibold tracking-tight text-indigo-950"
-          >
-            <span
-              aria-hidden="true"
-              className="grid size-8 place-items-center rounded-lg bg-indigo-700 text-base text-white"
-            >
-              F
-            </span>{" "}
-            Folio
-          </Link>
-          <button
-            type="button"
-            aria-label="Close sidebar"
-            onClick={() => setMenuOpen(false)}
-            className="rounded-lg px-2 py-1 hover:bg-indigo-100 lg:hidden"
-          >
-            ×
-          </button>
-        </div>
-        <nav aria-label="Workspace actions" className="grid gap-1 text-sm">
-          <Link
-            to="/#upload-section"
-            onClick={() => setMenuOpen(false)}
-            className="rounded-lg bg-indigo-100 px-3 py-2.5 font-semibold text-indigo-950"
-          >
-            <span aria-hidden="true" className="mr-2">
-              ＋
-            </span>
-            Add content
-          </Link>
-          <button
-            type="button"
-            onClick={() => {
-              setMenuOpen(false);
-              openSearch();
-            }}
-            className="rounded-lg px-3 py-2 text-left hover:bg-indigo-100"
-          >
-            <span aria-hidden="true" className="mr-2">
-              ⌕
-            </span>
-            Search
-          </button>
-          <Link
-            to="/#workspace-recents"
-            onClick={() => setMenuOpen(false)}
-            className="rounded-lg px-3 py-2 hover:bg-indigo-100"
-          >
-            <span aria-hidden="true" className="mr-2">
-              ◷
-            </span>
-            History
-          </Link>
-        </nav>
-        {recentDocuments.length > 0 && (
-          <section aria-label="Recent sources" className="mt-5">
-            <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">
-              Recents
-            </p>
-            {recentDocuments.slice(0, 5).map((doc) => (
-              <Link
-                key={doc.id}
-                to={`/viewer/${doc.id}/overview`}
-                state={{ returnTo: returnPath }}
-                title={doc.title}
-                className="block truncate rounded-lg px-3 py-2 text-sm hover:bg-indigo-100"
-              >
-                {doc.title}
-              </Link>
-            ))}
-          </section>
-        )}
-        <section
-          aria-label="Workspace Spaces"
-          className="mt-5 border-t border-indigo-100 pt-4"
-        >
-          <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">
-            Spaces
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setMenuOpen(false);
-              spaceDialog.current?.showModal();
-            }}
-            className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-indigo-100"
-          >
-            ＋ New space
-          </button>
-          {spaces.map((space) => (
-            <Link
-              key={space.id}
-              to={`/?space=${space.id}`}
-              onClick={() => setMenuOpen(false)}
-              aria-current={selectedSpace?.id === space.id ? "page" : undefined}
-              title={space.name}
-              className="block truncate rounded-lg px-3 py-2 text-sm hover:bg-indigo-100 aria-[current=page]:bg-indigo-100"
-            >
-              ◇ {space.name}
-            </Link>
-          ))}
-        </section>
-        <nav
-          aria-label="Library"
-          className="mt-5 grid gap-1 border-t border-indigo-100 pt-4 text-sm"
-        >
-          <Link
-            to="/documents"
-            onClick={() => setMenuOpen(false)}
-            className="rounded-lg px-3 py-2 hover:bg-indigo-100"
-          >
-            My Library
-          </Link>
-          <Link
-            to="/pdfs"
-            onClick={() => setMenuOpen(false)}
-            className="rounded-lg px-3 py-2 hover:bg-indigo-100"
-          >
-            Search multiple PDFs
-          </Link>
-        </nav>
-      </aside>
+        documents={recentDocuments} spaces={spaces} currentSpace={selectedSpace?.id} returnTo={returnPath}
+        onClose={() => setMenuOpen(false)} onNavigate={() => setMenuOpen(false)}
+        onSearch={() => { setMenuOpen(false); openSearch(); }}
+        onNewSpace={() => { setMenuOpen(false); spaceDialog.current?.showModal(); }}
+      />
       <main className="px-4 pb-16 pt-5 sm:px-7 lg:ml-64">
         <AnalysisDialog progress={progress} />
         <dialog
