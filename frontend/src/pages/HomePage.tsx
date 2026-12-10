@@ -76,7 +76,10 @@ export function HomePage({
   const openSearch = useCallback(() => {
     setSearchText("");
     setSearchScope("all");
-    if (!searchDialog.current?.open) searchDialog.current?.showModal();
+    const dialog = searchDialog.current;
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    dialog.querySelector("input")?.focus();
   }, []);
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
@@ -334,6 +337,15 @@ export function HomePage({
       <dialog
         ref={searchDialog}
         aria-label="Search workspace"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.currentTarget.close();
+          }
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
         className="m-auto w-[calc(100%-1.5rem)] max-w-xl overflow-hidden rounded-2xl border border-indigo-100 bg-white p-0 shadow-2xl backdrop:bg-slate-950/45 backdrop:backdrop-blur-sm"
       >
         <form
@@ -355,11 +367,10 @@ export function HomePage({
           <input
             aria-label="Search titles and Spaces"
             type="search"
-            autoFocus
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
             placeholder="Search titles and Spaces"
-            className="min-w-0 flex-1 bg-transparent px-1 py-2 text-base outline-none"
+            className="min-w-0 flex-1 rounded-md bg-transparent px-1 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
           />
           <button
             type="button"
