@@ -1,8 +1,6 @@
-import { OverflowMenu, menuItemClass } from "../components/OverflowMenu";
-import {
-  SidebarToggle,
-  WorkspaceSidebar,
-} from "../components/WorkspaceSidebar";
+import { ShareDocumentDialog } from "../components/ShareDocumentDialog";
+import { DocumentMenuAction, OverflowMenu, menuItemClass } from "../components/OverflowMenu";
+import { SidebarToggle, WorkspaceSidebar } from "../components/WorkspaceSidebar";
 import { loadSpaces, spacesKey } from "../utils/workspaceSpaces";
 import { ChatComposer } from "../components/ChatComposer";
 import { DocumentChat } from "../components/DocumentChat";
@@ -273,30 +271,10 @@ function InsightsPanel({
 }
 
 const readerTools = [
-  {
-    id: "search",
-    name: "Search",
-    description: "Find passages by meaning or keyword",
-    icon: "M21 21l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
-  },
-  {
-    id: "summary",
-    name: "Summary",
-    description: "Review matches and ask follow-ups",
-    icon: "M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h5",
-  },
-  {
-    id: "contents",
-    name: "Contents",
-    description: "Jump to a section or page",
-    icon: "M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10",
-  },
-  {
-    id: "related",
-    name: "Related",
-    description: "Explore connections between passages",
-    icon: "M7 7h10v10H7zM7 12H3m18 0h-4m-5-5V3m0 18v-4",
-  },
+  { id: "search", name: "Search", description: "Find passages by meaning or keyword", icon: "M21 21l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" },
+  { id: "summary", name: "Summary", description: "Review matches and ask follow-ups", icon: "M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h5" },
+  { id: "contents", name: "Contents", description: "Jump to a section or page", icon: "M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10" },
+  { id: "related", name: "Related", description: "Explore connections between passages", icon: "M7 7h10v10H7zM7 12H3m18 0h-4m-5-5V3m0 18v-4" },
 ] as const;
 
 // ─── Main ViewerPage ──────────────────────────────────────────────────────────
@@ -311,13 +289,15 @@ function ReaderWorkspace() {
     nodeId: string;
   }>();
   const navigate = useNavigate();
-  const state = useLocation().state as LocationState | null;
+  const location = useLocation();
+  const state = location.state as LocationState | null;
+  const startPage = Number(new URLSearchParams(location.search).get("page"));
+  const [pdfPage, setPdfPage] = useState<number>();
+  const [shareOpen, setShareOpen] = useState(false);
   const [outline, setOutline] = useState<DocumentOutline | undefined>(
     state?.outline,
   );
-  const [mobilePane, setMobilePane] = useState<"library" | "source" | "tools">(
-    "source",
-  );
+  const [mobilePane, setMobilePane] = useState<"library" | "source" | "tools">("source");
   type Tool = "tools" | (typeof readerTools)[number]["id"] | "chat";
   type WorkspaceTab = { id: number; tool: Tool; question?: string };
   const [tabs, setTabs] = useState<WorkspaceTab[]>([{ id: 1, tool: "tools" }]);
@@ -328,9 +308,7 @@ function ReaderWorkspace() {
   const [libraryOpen, setLibraryOpen] = useState(true);
   const [spaces, setSpaces] = useState(loadSpaces);
   const [actionNotice, setActionNotice] = useState("");
-  const [documentDialogMode, setDocumentDialogMode] = useState<
-    "space" | "delete"
-  >("space");
+  const [documentDialogMode, setDocumentDialogMode] = useState<"space" | "delete">("space");
   const [deletingDocument, setDeletingDocument] = useState(false);
   const documentDialog = useRef<HTMLDialogElement>(null);
 
@@ -339,31 +317,18 @@ function ReaderWorkspace() {
     setDocumentDialogMode(mode);
     documentDialog.current?.showModal();
   }
-  async function copyReaderLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setActionNotice("Link copied. Private access still applies.");
-    } catch {
-      setActionNotice("Could not copy. Use the address bar to copy the link.");
-    }
-  }
   function moveDocument(spaceId: string) {
     if (!documentId) return;
     try {
       const next = loadSpaces().map((space) => ({
         ...space,
-        sources:
-          space.id === spaceId
-            ? [...new Set([...space.sources, documentId])]
-            : space.sources.filter((id) => id !== documentId),
+        sources: space.id === spaceId ? [...new Set([...space.sources, documentId])] : space.sources.filter((id) => id !== documentId),
       }));
       localStorage.setItem(spacesKey, JSON.stringify(next));
       setSpaces(next);
       documentDialog.current?.close();
       setActionNotice("Document moved.");
-    } catch {
-      setActionNotice("Could not save the space on this device.");
-    }
+    } catch { setActionNotice("Could not save the space on this device."); }
   }
   async function deleteCurrentDocument() {
     if (!documentId || deletingDocument) return;
@@ -373,14 +338,8 @@ function ReaderWorkspace() {
       documentDialog.current?.close();
       navigate("/documents");
     } catch (reason) {
-      setActionNotice(
-        reason instanceof Error
-          ? reason.message
-          : "Could not delete the document.",
-      );
-    } finally {
-      setDeletingDocument(false);
-    }
+      setActionNotice(reason instanceof Error ? reason.message : "Could not delete the document.");
+    } finally { setDeletingDocument(false); }
   }
   const [toolsWidth, setToolsWidth] = useState<number>();
   const workspace = useRef<HTMLDivElement>(null);
@@ -408,44 +367,25 @@ function ReaderWorkspace() {
   function resizeTools(width: number) {
     const available = workspace.current?.clientWidth || window.innerWidth;
     const libraryWidth = available >= 1024 && libraryOpen ? 256 : 0;
-    setToolsWidth(
-      Math.min(
-        Math.max(240, available - libraryWidth - 330),
-        Math.max(240, width),
-      ),
-    );
+    setToolsWidth(Math.min(Math.max(240, available - libraryWidth - 330), Math.max(240, width)));
   }
   const [library, setLibrary] = useState<DocumentSummary[]>([]);
   const [history, setHistory] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
-    api
-      .listDocuments()
-      .then((documents) => {
-        if (active) setLibrary(documents);
-      })
-      .catch(() => {});
+    api.listDocuments().then((documents) => {
+      if (active) setLibrary(documents);
+    }).catch(() => {});
     if (documentId) {
       try {
-        const saved: unknown = JSON.parse(
-          localStorage.getItem("folio.reader.history") || "[]",
-        );
-        const recent = Array.isArray(saved)
-          ? saved.filter((id): id is string => typeof id === "string")
-          : [];
-        const next = [
-          documentId,
-          ...recent.filter((id) => id !== documentId),
-        ].slice(0, 30);
+        const saved: unknown = JSON.parse(localStorage.getItem("folio.reader.history") || "[]");
+        const recent = Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : [];
+        const next = [documentId, ...recent.filter((id) => id !== documentId)].slice(0, 30);
         setHistory(next);
         localStorage.setItem("folio.reader.history", JSON.stringify(next));
-      } catch {
-        setHistory([documentId]);
-      }
+      } catch { setHistory([documentId]); }
     }
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [documentId]);
   const [query, setQuery] = useState(state?.query || "");
   const [assistantSearch, setAssistantSearch] = useState<{
@@ -613,8 +553,7 @@ function ReaderWorkspace() {
   }, [documentId, outline?.sourceType, cachedPdf]);
 
   const isDocx =
-    outline?.sourceType === "document" &&
-    /\.docx$/i.test(outline.originalTitle || outline.title);
+    outline?.sourceType === "document" && /\.docx$/i.test(outline.originalTitle || outline.title);
   const isPdf = outline?.sourceType === "pdf";
   const isUploadedDocument = outline?.sourceType === "document";
   const page = activeResult?.sourceLocation?.match(/Page\s+(\d+)/i)?.[1];
@@ -644,11 +583,7 @@ function ReaderWorkspace() {
                 mobilePane === pane && "bg-white text-primary-700 shadow-sm",
               )}
             >
-              {pane === "library"
-                ? "Library"
-                : pane === "source"
-                  ? "Source"
-                  : "Tools"}
+              {pane === "library" ? "Library" : pane === "source" ? "Source" : "Tools"}
             </button>
           ))}
         </div>
@@ -671,665 +606,394 @@ function ReaderWorkspace() {
             libraryOpen && "lg:flex",
           )}
           loadingDocuments={loading}
-          documents={[
-            ...(outline && documentId
-              ? [{ id: documentId, title: outline.title }]
-              : []),
-            ...history
-              .filter((id) => id !== documentId)
-              .map((id) => library.find((item) => item.id === id))
-              .filter((item): item is DocumentSummary => Boolean(item)),
-          ]}
-          spaces={spaces}
-          currentDocument={documentId}
-          returnTo={state?.returnTo || "/"}
-          collapsible
-          onClose={() => {
-            setLibraryOpen(false);
-            setMobilePane("source");
-          }}
+          documents={[...(outline && documentId ? [{ id: documentId, title: outline.title }] : []), ...history.filter((id) => id !== documentId)
+            .map((id) => library.find((item) => item.id === id)).filter((item): item is DocumentSummary => Boolean(item))]}
+          spaces={spaces} currentDocument={documentId} returnTo={state?.returnTo || "/"}
+          collapsible onClose={() => { setLibraryOpen(false); setMobilePane("source"); }}
         />
 
         {/* ── Center: document viewer ── */}
-        {!libraryOpen && (
-          <div className="hidden shrink-0 self-start p-1 lg:block">
-            <SidebarToggle open={false} onClick={() => setLibraryOpen(true)} />
-          </div>
-        )}
+        {!libraryOpen && <div className="hidden shrink-0 self-start p-1 lg:block">
+          <SidebarToggle open={false} onClick={() => setLibraryOpen(true)} />
+        </div>}
         {!ready ? (
-          <main
-            className={cn(
-              "min-w-0 flex-1 items-center justify-center bg-white p-6 md:flex",
-              mobilePane === "source" ? "flex" : "hidden",
-            )}
-          >
-            {loading ? (
-              <LoadingSpinner label="Opening source…" />
-            ) : (
+          <main className={cn("min-w-0 flex-1 items-center justify-center bg-white p-6 md:flex", mobilePane === "source" ? "flex" : "hidden")}>
+            {loading ? <LoadingSpinner label="Opening source…" /> : (
               <div className="w-full max-w-md">
-                <ErrorState
-                  message={error || "Source not found"}
-                  onRetry={loadOutline}
-                />
-                <Link
-                  to="/#upload-section"
-                  className="mt-3 inline-flex rounded-lg px-3 py-2 text-sm text-indigo-800 hover:bg-neutral-100"
-                >
-                  Add content
-                </Link>
+                <ErrorState message={error || "Source not found"} onRetry={loadOutline} />
+                <Link to="/#upload-section" className="mt-3 inline-flex rounded-lg px-3 py-2 text-sm text-indigo-800 hover:bg-neutral-100">Add content</Link>
               </div>
             )}
           </main>
-        ) : (
-          <section
-            aria-label="Document workspace"
-            className="flex min-w-0 flex-1 flex-col bg-white"
-          >
-            <header className="relative z-20 flex min-h-14 shrink-0 items-center justify-between gap-2 px-3 sm:px-5">
-              <h1
-                className="min-w-0 truncate text-base font-semibold text-neutral-900"
-                title={outline.title}
-              >
-                {outline.title}
-              </h1>
-              <div className="flex shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => void copyReaderLink()}
-                  className="rounded-lg border border-neutral-200 px-3 py-2 text-sm font-medium hover:bg-neutral-100"
-                >
-                  Share
-                </button>
-                <OverflowMenu label="Document actions">
-                  <button
-                    type="button"
-                    className={menuItemClass}
-                    onClick={() => openDocumentDialog("space")}
-                  >
-                    Move to space
-                  </button>
-                  <button
-                    type="button"
-                    className={menuItemClass + " text-red-700"}
-                    onClick={() => openDocumentDialog("delete")}
-                  >
-                    Delete document
-                  </button>
-                </OverflowMenu>
-              </div>
-              {actionNotice && (
-                <span
-                  role="status"
-                  className="absolute right-3 top-full z-20 max-w-xs rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm shadow"
-                >
-                  {actionNotice}
+        ) : <section aria-label="Document workspace" className="flex min-w-0 flex-1 flex-col bg-white">
+          <header className="relative z-20 flex min-h-14 shrink-0 items-center justify-between gap-2 px-3 sm:px-5">
+            <h1 className="min-w-0 truncate text-base font-semibold text-neutral-900" title={outline.title}>{outline.title}</h1>
+            <div className="flex shrink-0 items-center gap-1">
+              <button type="button" onClick={() => setShareOpen(true)} className="rounded-lg border border-neutral-200 px-3 py-2 text-sm font-medium hover:bg-neutral-100">Share</button>
+              <OverflowMenu label="Document actions">
+                <DocumentMenuAction action="move" onClick={() => openDocumentDialog("space")} />
+                <div className="my-1 h-px bg-neutral-200/80" aria-hidden="true" />
+                <DocumentMenuAction action="delete" onClick={() => openDocumentDialog("delete")} />
+              </OverflowMenu>
+            </div>
+            {actionNotice && <span role="status" className="absolute right-3 top-full z-20 max-w-xs rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm shadow">{actionNotice}</span>}
+          </header>
+          {shareOpen && <ShareDocumentDialog documentId={documentId} title={outline.title} page={isPdf ? pdfPage : undefined} onClose={() => setShareOpen(false)} />}
+          <dialog ref={documentDialog} aria-label={documentDialogMode === "space" ? "Move to space" : "Delete document"}
+            className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 shadow-lg backdrop:bg-neutral-900/40">
+            <h2 className="mb-3 font-semibold">{documentDialogMode === "space" ? "Move to space" : "Delete document?"}</h2>
+            {documentDialogMode === "space" ? <div className="max-h-64 overflow-auto">
+              {spaces.length ? spaces.map((space) => <button type="button" key={space.id} className={menuItemClass} onClick={() => moveDocument(space.id)}>{space.name}</button>) :
+                <Link to="/?newSpace=1" className={menuItemClass}>Create a space</Link>}
+            </div> : <p className="break-words text-sm text-neutral-700">Delete {outline.title} from your library?</p>}
+            {actionNotice && <p role="alert" className="mt-2 text-sm text-red-700">{actionNotice}</p>}
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="secondary" disabled={deletingDocument} onClick={() => documentDialog.current?.close()}>Cancel</Button>
+              {documentDialogMode === "delete" && <Button loading={deletingDocument} onClick={() => void deleteCurrentDocument()}>Delete</Button>}
+            </div>
+          </dialog>
+          <div className="flex min-h-0 flex-1 gap-0 px-2 pb-2 sm:px-3 sm:pb-3">
+        <main
+          className={cn(
+            "relative min-w-0 flex-1 overflow-hidden rounded-xl border border-neutral-200 bg-white md:block",
+            mobilePane === "source" ? "block" : "hidden",
+          )}
+        >
+          {!isPdf && (
+            <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-3 backdrop-blur-md md:px-6">
+              <div className="min-w-0 flex items-center gap-3">
+                <span className="text-[13px] font-medium text-[#6B6B67]">
+                  {isDocx
+                    ? "Word Document"
+                    : isUploadedDocument
+                      ? "Document Viewer"
+                      : "Website Viewer"}
                 </span>
-              )}
-            </header>
-            <dialog
-              ref={documentDialog}
-              aria-label={
-                documentDialogMode === "space"
-                  ? "Move to space"
-                  : "Delete document"
-              }
-              className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 shadow-lg backdrop:bg-neutral-900/40"
-            >
-              <h2 className="mb-3 font-semibold">
-                {documentDialogMode === "space"
-                  ? "Move to space"
-                  : "Delete document?"}
-              </h2>
-              {documentDialogMode === "space" ? (
-                <div className="max-h-64 overflow-auto">
-                  {spaces.length ? (
-                    spaces.map((space) => (
-                      <button
-                        type="button"
-                        key={space.id}
-                        className={menuItemClass}
-                        onClick={() => moveDocument(space.id)}
-                      >
-                        {space.name}
-                      </button>
-                    ))
-                  ) : (
-                    <Link to="/?newSpace=1" className={menuItemClass}>
-                      Create a space
-                    </Link>
-                  )}
-                </div>
-              ) : (
-                <p className="break-words text-sm text-neutral-700">
-                  Delete {outline.title} from your library?
-                </p>
-              )}
-              {actionNotice && (
-                <p role="alert" className="mt-2 text-sm text-red-700">
-                  {actionNotice}
-                </p>
-              )}
-              <div className="mt-4 flex justify-end gap-2">
-                <Button
-                  variant="secondary"
-                  disabled={deletingDocument}
-                  onClick={() => documentDialog.current?.close()}
-                >
-                  Cancel
-                </Button>
-                {documentDialogMode === "delete" && (
-                  <Button
-                    loading={deletingDocument}
-                    onClick={() => void deleteCurrentDocument()}
-                  >
-                    Delete
-                  </Button>
+                {activeResult && (
+                  <>
+                    <div className="h-4 w-px bg-[#EAEAE8]" />
+                    <span className="text-[13px] font-medium text-primary-600 truncate max-w-[400px]">
+                      Match: {activeResult.title}
+                    </span>
+                  </>
                 )}
               </div>
-            </dialog>
-            <div className="flex min-h-0 flex-1 gap-0 px-2 pb-2 sm:px-3 sm:pb-3">
-              <main
-                className={cn(
-                  "relative min-w-0 flex-1 overflow-hidden rounded-xl border border-neutral-200 bg-white md:block",
-                  mobilePane === "source" ? "block" : "hidden",
-                )}
-              >
-                {!isPdf && (
-                  <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-3 backdrop-blur-md md:px-6">
-                    <div className="min-w-0 flex items-center gap-3">
-                      <span className="text-[13px] font-medium text-[#6B6B67]">
-                        {isDocx
-                          ? "Word Document"
-                          : isUploadedDocument
-                            ? "Document Viewer"
-                            : "Website Viewer"}
-                      </span>
-                      {activeResult && (
-                        <>
-                          <div className="h-4 w-px bg-[#EAEAE8]" />
-                          <span className="text-[13px] font-medium text-primary-600 truncate max-w-[400px]">
-                            Match: {activeResult.title}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    {isDocx && (
-                      <a
-                        href={"/api/docx/" + documentId}
-                        download={outline.originalTitle || outline.title}
-                        className="text-sm underline"
-                      >
-                        Download original
-                      </a>
-                    )}
-                    {!isPdf && !isUploadedDocument && (
-                      <a
-                        href={outline.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1.5 rounded-lg border border-[#EAEAE8] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111111] shadow-sm hover:border-primary-300 hover:text-primary-600 transition-colors"
-                      >
-                        Open Original
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 12 12"
-                          fill="none"
-                        >
-                          <path
-                            d="M2.5 9.5L9.5 2.5M9.5 2.5H4.5M9.5 2.5V7.5"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </a>
-                    )}
-                  </div>
-                )}
-
-                {isPdf && activeResult && (
-                  <div className="absolute bottom-4 left-4 right-4 z-10 hidden md:block rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
-                    <strong>{activeResult.sourceLocation}</strong>
-                    <p className="line-clamp-3">
-                      <HighlightedText
-                        text={activeResult.content}
-                        query={query}
-                      />
-                    </p>
-                  </div>
-                )}
-                {isPdf ? (
-                  cachedPdf && preloadedPdf?.documentId !== documentId ? (
-                    <div className="pt-20 text-center">
-                      <LoadingSpinner label="Opening preloaded PDF…" />
-                    </div>
-                  ) : (
-                    <PdfReader
-                      key={pdfSource}
-                      url={pdfSource}
-                      filename={outline.originalTitle || outline.title}
-                      targetPage={Number(page) || 1}
-                      targetId={activeResult?.id}
-                      onSearch={() => {
-                        setTool("search");
-                        setMobilePane("tools");
-                      }}
+              {isDocx && (
+                <a
+                  href={"/api/docx/" + documentId}
+                  download={outline.originalTitle || outline.title}
+                  className="text-sm underline"
+                >
+                  Download original
+                </a>
+              )}
+              {!isPdf && !isUploadedDocument && (
+                <a
+                  href={outline.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 rounded-lg border border-[#EAEAE8] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111111] shadow-sm hover:border-primary-300 hover:text-primary-600 transition-colors"
+                >
+                  Open Original
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                    <path
+                      d="M2.5 9.5L9.5 2.5M9.5 2.5H4.5M9.5 2.5V7.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
-                  )
-                ) : isDocx ? (
-                  <DocxReader
-                    key={documentId}
-                    documentId={documentId}
-                    title={outline.title}
-                    passage={activeResult}
-                  />
-                ) : (
-                  <SourceReader
-                    key={documentId}
-                    documentId={documentId}
-                    title={outline.title}
-                    locator={activeResult?.sourceLocation}
-                  />
-                )}
-              </main>
+                  </svg>
+                </a>
+              )}
+            </div>
+          )}
 
-              <div
-                role="separator"
-                aria-label="Resize tools panel"
-                aria-orientation="vertical"
-                tabIndex={0}
-                className="hidden w-2 shrink-0 cursor-col-resize touch-none hover:bg-neutral-200 focus-visible:bg-indigo-300 md:block"
-                onPointerDown={(event) =>
-                  event.currentTarget.setPointerCapture(event.pointerId)
-                }
-                onPointerMove={(event) => {
-                  if (
-                    event.currentTarget.hasPointerCapture(event.pointerId) &&
-                    workspace.current
-                  )
-                    resizeTools(
-                      workspace.current.getBoundingClientRect().right -
-                        event.clientX,
-                    );
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
-                    return;
-                  event.preventDefault();
-                  const current =
-                    event.currentTarget.nextElementSibling?.clientWidth || 350;
-                  resizeTools(current + (event.key === "ArrowLeft" ? 24 : -24));
-                }}
-              />
-              <aside
-                aria-label="Reader tools"
-                style={
-                  toolsWidth
-                    ? ({
-                        "--tools-width": `${toolsWidth}px`,
-                      } as React.CSSProperties)
-                    : undefined
-                }
-                className={cn(
-                  "min-h-0 w-full shrink-0 flex-col bg-white md:flex md:w-[var(--tools-width,min(38vw,420px))] md:max-w-[calc(100%-330px)] lg:max-w-[calc(100%-330px)]",
-                  mobilePane === "tools" ? "flex" : "hidden",
-                )}
+          {isPdf && activeResult && (
+            <div className="absolute bottom-4 left-4 right-4 z-10 hidden md:block rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
+              <strong>{activeResult.sourceLocation}</strong>
+              <p className="line-clamp-3">
+                <HighlightedText text={activeResult.content} query={query} />
+              </p>
+            </div>
+          )}
+          {isPdf ? (
+            cachedPdf && preloadedPdf?.documentId !== documentId ? (
+              <div className="pt-20 text-center">
+                <LoadingSpinner label="Opening preloaded PDF…" />
+              </div>
+            ) : (
+              <PdfReader key={pdfSource} url={pdfSource} filename={outline.originalTitle || outline.title} targetPage={Number(page) || (Number.isSafeInteger(startPage) && startPage > 0 ? startPage : 1)} onPageChange={setPdfPage}
+                targetId={activeResult?.id} onSearch={() => { setTool("search"); setMobilePane("tools"); }} />
+            )
+          ) : isDocx ? (
+            <DocxReader
+              key={documentId}
+              documentId={documentId}
+              title={outline.title}
+              passage={activeResult}
+            />
+          ) : (
+            <SourceReader
+              key={documentId}
+              documentId={documentId}
+              title={outline.title}
+              locator={activeResult?.sourceLocation}
+            />
+          )}
+        </main>
+
+        <div role="separator" aria-label="Resize tools panel" aria-orientation="vertical" tabIndex={0}
+          className="hidden w-2 shrink-0 cursor-col-resize touch-none hover:bg-neutral-200 focus-visible:bg-indigo-300 md:block"
+          onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+          onPointerMove={(event) => {
+            if (event.currentTarget.hasPointerCapture(event.pointerId) && workspace.current)
+              resizeTools(workspace.current.getBoundingClientRect().right - event.clientX);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            event.preventDefault();
+            const current = event.currentTarget.nextElementSibling?.clientWidth || 350;
+            resizeTools(current + (event.key === "ArrowLeft" ? 24 : -24));
+          }} />
+        <aside aria-label="Reader tools" style={toolsWidth ? { "--tools-width": `${toolsWidth}px` } as React.CSSProperties : undefined} className={cn(
+          "min-h-0 w-full shrink-0 flex-col bg-white md:flex md:w-[var(--tools-width,min(38vw,420px))] md:max-w-[calc(100%-330px)] lg:max-w-[calc(100%-330px)]",
+          mobilePane === "tools" ? "flex" : "hidden",
+        )}>
+          <header className="shrink-0 px-2">
+            <div className="flex items-center gap-2">
+              <Link to="/#upload-section" className="hidden shrink-0 rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-neutral-100 md:inline-flex lg:hidden">Add content</Link>
+            </div>
+            <nav aria-label="Study tools" className="mt-2 flex gap-1 overflow-x-auto pb-2">
+              {tabs.map((tab) => (
+                <div key={tab.id} className={cn("flex shrink-0 items-center rounded-lg border", selectedTab === tab.id ? "border-indigo-200 bg-indigo-50 text-indigo-950" : "border-neutral-200 text-neutral-600")}>
+                  <button type="button" aria-pressed={selectedTab === tab.id} onClick={() => setSelectedTab(tab.id)} className="px-2 py-2 text-xs font-medium">
+                    {tab.tool === "tools" ? "Tools" : tab.tool === "chat" ? "Chat" : readerTools.find((item) => item.id === tab.tool)?.name}
+                  </button>
+                  <button type="button" aria-label={`Close ${tab.tool} tab`} onClick={() => closeTab(tab.id)} className="px-2 py-1 text-sm hover:text-indigo-800">×</button>
+                </div>
+              ))}
+              <button type="button" aria-label="Open new tools tab" onClick={() => addTab("tools")} className="shrink-0 rounded-lg px-3 text-lg hover:bg-indigo-50">+</button>
+            </nav>
+          </header>
+          {tool === "tools" && <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <h2 className="mb-3 text-sm font-semibold">Study tools</h2>
+            <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+              {readerTools.map((item) => (
+                <button key={item.id} type="button" onClick={() => addTab(item.id)} aria-label={item.name} title={item.description}
+                  className="flex min-h-16 min-w-0 items-center gap-2 rounded-2xl border border-neutral-200 bg-white px-2.5 py-2 text-left shadow-sm hover:border-indigo-300 hover:bg-indigo-50">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-8 shrink-0 rounded-xl bg-indigo-100 p-1.5 text-indigo-700" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={item.icon} /></svg>
+                  <span className="min-w-0 break-words text-sm font-medium">{item.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>}
+          {tool === "search" && <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="border-b border-neutral-200 p-4">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-[15px] font-semibold text-[#111111]">
+                  {outline.title}
+                </p>
+                <p className="mt-0.5 text-[12px] text-[#6B6B67]">
+                  {isPdf
+                    ? "PDF document"
+                    : isUploadedDocument
+                      ? "Uploaded document"
+                      : "Website source"}
+                </p>
+              </div>
+              <Badge
+                variant="info"
+                size="sm"
+                className="bg-primary-50 text-primary-700 border-primary-200"
               >
-                <header className="shrink-0 px-2">
-                  <div className="flex items-center gap-2">
-                    <Link
-                      to="/#upload-section"
-                      className="hidden shrink-0 rounded-lg px-2 py-1.5 text-xs font-medium hover:bg-neutral-100 md:inline-flex lg:hidden"
-                    >
-                      Add content
-                    </Link>
-                  </div>
-                  <nav
-                    aria-label="Study tools"
-                    className="mt-2 flex gap-1 overflow-x-auto pb-2"
-                  >
-                    {tabs.map((tab) => (
-                      <div
-                        key={tab.id}
-                        className={cn(
-                          "flex shrink-0 items-center rounded-lg border",
-                          selectedTab === tab.id
-                            ? "border-indigo-200 bg-indigo-50 text-indigo-950"
-                            : "border-neutral-200 text-neutral-600",
-                        )}
-                      >
-                        <button
-                          type="button"
-                          aria-pressed={selectedTab === tab.id}
-                          onClick={() => setSelectedTab(tab.id)}
-                          className="px-2 py-2 text-xs font-medium"
-                        >
-                          {tab.tool === "tools"
-                            ? "Tools"
-                            : tab.tool === "chat"
-                              ? "Chat"
-                              : readerTools.find((item) => item.id === tab.tool)
-                                  ?.name}
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Close ${tab.tool} tab`}
-                          onClick={() => closeTab(tab.id)}
-                          className="px-2 py-1 text-sm hover:text-indigo-800"
-                        >
-                          ×
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      aria-label="Open new tools tab"
-                      onClick={() => addTab("tools")}
-                      className="shrink-0 rounded-lg px-3 text-lg hover:bg-indigo-50"
-                    >
-                      +
-                    </button>
-                  </nav>
-                </header>
-                {tool === "tools" && (
-                  <div className="min-h-0 flex-1 overflow-y-auto p-4">
-                    <h2 className="mb-3 text-sm font-semibold">Study tools</h2>
-                    <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
-                      {readerTools.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => addTab(item.id)}
-                          aria-label={item.name}
-                          title={item.description}
-                          className="flex min-h-16 min-w-0 items-center gap-2 rounded-2xl border border-neutral-200 bg-white px-2.5 py-2 text-left shadow-sm hover:border-indigo-300 hover:bg-indigo-50"
-                        >
-                          <svg
-                            aria-hidden="true"
-                            viewBox="0 0 24 24"
-                            className="size-8 shrink-0 rounded-xl bg-indigo-100 p-1.5 text-indigo-700"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <path d={item.icon} />
-                          </svg>
-                          <span className="min-w-0 break-words text-sm font-medium">
-                            {item.name}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {tool === "search" && (
-                  <div className="min-h-0 flex-1 overflow-y-auto">
-                    <div className="border-b border-neutral-200 p-4">
-                      <div className="mb-4 flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate text-[15px] font-semibold text-[#111111]">
-                            {outline.title}
-                          </p>
-                          <p className="mt-0.5 text-[12px] text-[#6B6B67]">
-                            {isPdf
-                              ? "PDF document"
-                              : isUploadedDocument
-                                ? "Uploaded document"
-                                : "Website source"}
-                          </p>
-                        </div>
-                        <Badge
-                          variant="info"
-                          size="sm"
-                          className="bg-primary-50 text-primary-700 border-primary-200"
-                        >
-                          Source
-                        </Badge>
-                      </div>
-                      <div className="flex gap-2">
-                        <div className="min-w-0 flex-1">
-                          <Input
-                            placeholder="Search semantic meaning..."
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            onKeyDown={(e) => e.key === "Enter" && search()}
-                            disabled={searching}
-                            className="bg-white border-[#EAEAE8] focus:border-primary-500 focus:ring-primary-500 rounded-lg text-sm"
-                          />
-                        </div>
-                        <Button
-                          size="sm"
-                          onClick={() => void search()}
-                          loading={searching}
-                          disabled={
-                            !query.trim() && (mode !== "hybrid" || !goal.trim())
-                          }
-                          className="bg-primary-600 hover:bg-primary-700 text-white rounded-lg px-4"
-                        >
-                          Search
-                        </Button>
-                      </div>
-                      <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.15em] text-[#6B6B67]">
-                        Semantic search enabled
-                      </p>
-                    </div>
-
-                    {mode === "hybrid" && (
-                      <label className="mx-5 my-2 block text-sm font-medium">
-                        Reading goal
-                        <Input
-                          value={goal}
-                          onChange={(event) => setGoal(event.target.value)}
-                          placeholder="Where do you want to get to?"
-                        />
-                      </label>
-                    )}
-                    {path.length > 0 && (
-                      <details
-                        open
-                        className="mx-5 mb-2 rounded border p-2 text-sm"
-                      >
-                        <summary className="cursor-pointer font-semibold">
-                          Reading path · {path.length} passages
-                        </summary>
-                        {routes.length > 1 && (
-                          <label className="my-2 block">
-                            Route and destination
-                            <select
-                              className="w-full rounded border p-1"
-                              value={routeIndex}
-                              onChange={(event) => {
-                                const index = Number(event.target.value);
-                                setRouteIndex(index);
-                                setPath(routes[index].steps);
-                              }}
-                            >
-                              {routes.map((route, index) => (
-                                <option
-                                  key={route.targetId + (route.label || "")}
-                                  value={index}
-                                >
-                                  {route.label ? route.label + " · " : ""}
-                                  {route.targetTitle} · {route.sourceLocation}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
-                        <ol className="list-decimal pl-5 max-h-40 overflow-auto">
-                          {path.map((step) => (
-                            <li
-                              key={step.nodeId}
-                              className={
-                                step.nodeId === activeResult?.id
-                                  ? "font-semibold text-primary-700"
-                                  : ""
-                              }
-                            >
-                              <button
-                                className="text-left underline"
-                                onClick={() => goTo(step.nodeId)}
-                              >
-                                {step.title}
-                              </button>{" "}
-                              <span>{step.reason}</span>
-                            </li>
-                          ))}
-                        </ol>
-                      </details>
-                    )}
-                    {searchError && (
-                      <p role="alert" className="px-5 text-sm text-red-700">
-                        {searchError}
-                      </p>
-                    )}
-                    <label className="mx-5 my-2 block text-sm font-medium">
-                      Search mode
-                      <span className="relative mt-1 block">
-                        <select
-                          className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-[#EAEAE8] bg-white py-2 pl-3 pr-9 text-sm text-neutral-800 hover:border-primary-300 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
-                          value={mode}
-                          onChange={(event) => setMode(event.target.value)}
-                        >
-                          <option value="hybrid">Guided hybrid</option>
-                          <option value="semantic">Semantic</option>
-                          <option value="keyword">Keyword</option>
-                        </select>
-                        <svg
-                          aria-hidden="true"
-                          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500"
-                          width="16"
-                          height="16"
-                          viewBox="0 0 20 20"
-                          fill="none"
-                        >
-                          <path
-                            d="m5 8 5 5 5-5"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </span>
-                    </label>
-                    <div className="p-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
-                      {results.length === 0 ? (
-                        <div className="px-4 py-8 text-center">
-                          <p className="text-sm leading-6 text-[#6B6B67]">
-                            Search for a concept, phrase, or question. The
-                            system finds meaning, not just keywords.
-                          </p>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-2">
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#6B6B67]">
-                              {results.length} matches
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => setTool("summary")}
-                              className="rounded-lg px-2 py-2 text-xs font-medium text-indigo-800 hover:bg-indigo-50"
-                            >
-                              View summary
-                            </button>
-                          </div>
-                          <div className="space-y-1">
-                            {results.map((result) => (
-                              <ResultCard
-                                key={result.id}
-                                result={result}
-                                active={activeResult?.id === result.id}
-                                query={query}
-                                onClick={() => goTo(result.id)}
-                              />
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                )}
-                <ReaderAssistant
-                  documentId={documentId}
-                  search={assistantSearch}
-                  onJump={goTo}
-                  visible={tool === "summary"}
+                Source
+              </Badge>
+            </div>
+            <div className="flex gap-2">
+              <div className="min-w-0 flex-1">
+                <Input
+                  placeholder="Search semantic meaning..."
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && search()}
+                  disabled={searching}
+                  className="bg-white border-[#EAEAE8] focus:border-primary-500 focus:ring-primary-500 rounded-lg text-sm"
                 />
-                {tool === "contents" && (
-                  <div className="min-h-0 flex-1 overflow-y-auto p-4">
-                    <h2 className="mb-3 text-sm font-semibold">
-                      Document contents
-                    </h2>
-                    <ol className="space-y-1">
-                      {outline.nodes.map((node) => (
-                        <li key={node.id}>
-                          <button
-                            type="button"
-                            onClick={() => goTo(node.id)}
-                            aria-current={
-                              nodeId === node.id ? "location" : undefined
-                            }
-                            className="block w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-indigo-50 aria-[current=location]:bg-indigo-100"
-                          >
-                            <span className="block truncate">{node.title}</span>
-                            {node.sourceLocation && (
-                              <span className="text-xs text-neutral-600">
-                                {node.sourceLocation}
-                              </span>
-                            )}
-                          </button>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                )}
-                {tool === "related" && (
-                  <div className="min-h-0 flex-1 overflow-y-auto p-4">
-                    <InsightsPanel
-                      semanticContext={semanticContext}
-                      loading={loadingContext}
+              </div>
+              <Button
+                size="sm"
+                onClick={() => void search()}
+                loading={searching}
+                disabled={!query.trim() && (mode !== "hybrid" || !goal.trim())}
+                className="bg-primary-600 hover:bg-primary-700 text-white rounded-lg px-4"
+              >
+                Search
+              </Button>
+            </div>
+            <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.15em] text-[#6B6B67]">
+              Semantic search enabled
+            </p>
+          </div>
+
+          {mode === "hybrid" && (
+            <label className="mx-5 my-2 block text-sm font-medium">
+              Reading goal
+              <Input
+                value={goal}
+                onChange={(event) => setGoal(event.target.value)}
+                placeholder="Where do you want to get to?"
+              />
+            </label>
+          )}
+          {path.length > 0 && (
+            <details open className="mx-5 mb-2 rounded border p-2 text-sm">
+              <summary className="cursor-pointer font-semibold">
+                Reading path · {path.length} passages
+              </summary>
+              {routes.length > 1 && (
+                <label className="my-2 block">
+                  Route and destination
+                  <select
+                    className="w-full rounded border p-1"
+                    value={routeIndex}
+                    onChange={(event) => {
+                      const index = Number(event.target.value);
+                      setRouteIndex(index);
+                      setPath(routes[index].steps);
+                    }}
+                  >
+                    {routes.map((route, index) => (
+                      <option
+                        key={route.targetId + (route.label || "")}
+                        value={index}
+                      >
+                        {route.label ? route.label + " · " : ""}
+                        {route.targetTitle} · {route.sourceLocation}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <ol className="list-decimal pl-5 max-h-40 overflow-auto">
+                {path.map((step) => (
+                  <li
+                    key={step.nodeId}
+                    className={
+                      step.nodeId === activeResult?.id
+                        ? "font-semibold text-primary-700"
+                        : ""
+                    }
+                  >
+                    <button
+                      className="text-left underline"
+                      onClick={() => goTo(step.nodeId)}
+                    >
+                      {step.title}
+                    </button>{" "}
+                    <span>{step.reason}</span>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+          {searchError && (
+            <p role="alert" className="px-5 text-sm text-red-700">
+              {searchError}
+            </p>
+          )}
+          <label className="mx-5 my-2 block text-sm font-medium">
+            Search mode
+            <span className="relative mt-1 block">
+              <select
+                className="min-h-10 w-full cursor-pointer appearance-none rounded-lg border border-[#EAEAE8] bg-white py-2 pl-3 pr-9 text-sm text-neutral-800 hover:border-primary-300 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                value={mode}
+                onChange={(event) => setMode(event.target.value)}
+              >
+                <option value="hybrid">Guided hybrid</option>
+                <option value="semantic">Semantic</option>
+                <option value="keyword">Keyword</option>
+              </select>
+              <svg
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500"
+                width="16"
+                height="16"
+                viewBox="0 0 20 20"
+                fill="none"
+              >
+                <path
+                  d="m5 8 5 5 5-5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+          </label>
+          <div className="p-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
+            {results.length === 0 ? (
+              <div className="px-4 py-8 text-center">
+                <p className="text-sm leading-6 text-[#6B6B67]">
+                  Search for a concept, phrase, or question. The system finds
+                  meaning, not just keywords.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#6B6B67]">
+                    {results.length} matches
+                  </p>
+                  <button type="button" onClick={() => setTool("summary")} className="rounded-lg px-2 py-2 text-xs font-medium text-indigo-800 hover:bg-indigo-50">
+                    View summary
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {results.map((result) => (
+                    <ResultCard
+                      key={result.id}
+                      result={result}
+                      active={activeResult?.id === result.id}
                       query={query}
-                      onConceptClick={(concept) => {
-                        setTool("search");
-                        handleConceptClick(concept);
-                      }}
-                      onSectionClick={handleSelectRelatedSection}
-                    />
-                  </div>
-                )}
-                {tabs
-                  .filter((tab) => tab.tool === "chat")
-                  .map((tab) => (
-                    <DocumentChat
-                      key={tab.id}
-                      documentId={documentId}
-                      title={outline.title}
-                      initialQuestion={tab.question || ""}
-                      active={tab.id === selectedTab}
-                      onJump={goTo}
+                      onClick={() => goTo(result.id)}
                     />
                   ))}
-                {tool !== "chat" && (
-                  <ChatComposer
-                    title={outline.title}
-                    value={question}
-                    onChange={setQuestion}
-                    onSend={(message) => {
-                      addTab("chat", message);
-                      setQuestion("");
-                    }}
-                  />
-                )}
-              </aside>
-            </div>
-          </section>
-        )}
+                </div>
+              </>
+            )}
+          </div>
+          </div>}
+          <ReaderAssistant documentId={documentId} search={assistantSearch} onJump={goTo} visible={tool === "summary"} />
+          {tool === "contents" && <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <h2 className="mb-3 text-sm font-semibold">Document contents</h2>
+            <ol className="space-y-1">
+              {outline.nodes.map((node) => <li key={node.id}>
+                <button type="button" onClick={() => goTo(node.id)} aria-current={nodeId === node.id ? "location" : undefined}
+                  className="block w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-indigo-50 aria-[current=location]:bg-indigo-100">
+                  <span className="block truncate">{node.title}</span>
+                  {node.sourceLocation && <span className="text-xs text-neutral-600">{node.sourceLocation}</span>}
+                </button>
+              </li>)}
+            </ol>
+          </div>}
+          {tool === "related" && <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <InsightsPanel semanticContext={semanticContext} loading={loadingContext} query={query}
+              onConceptClick={(concept) => { setTool("search"); handleConceptClick(concept); }}
+              onSectionClick={handleSelectRelatedSection} />
+          </div>}
+          {tabs.filter((tab) => tab.tool === "chat").map((tab) => (
+            <DocumentChat key={tab.id} documentId={documentId} title={outline.title} initialQuestion={tab.question || ""} active={tab.id === selectedTab} onJump={goTo} />
+          ))}
+          {tool !== "chat" && <ChatComposer title={outline.title} value={question} onChange={setQuestion} onSend={(message) => {
+            addTab("chat", message);
+            setQuestion("");
+          }} />}
+        </aside>
+          </div>
+        </section>}
       </div>
     </div>
   );

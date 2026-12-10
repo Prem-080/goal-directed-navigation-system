@@ -1,3 +1,5 @@
+import { DocumentMenuAction, OverflowMenu, menuItemClass } from "../components/OverflowMenu";
+import { ShareDocumentDialog } from "../components/ShareDocumentDialog";
 import { WorkspaceSidebar } from "../components/WorkspaceSidebar";
 import { loadSpaces, spacesKey, type Space } from "../utils/workspaceSpaces";
 import { primeReader } from "../api/preload";
@@ -145,8 +147,7 @@ export function HomePage({
   const [url, setUrl] = useState(() => params.get("import") || "");
   useEffect(() => {
     if (params.get("search") === "1") openSearch();
-    if (params.get("newSpace") === "1" && !spaceDialog.current?.open)
-      spaceDialog.current?.showModal();
+    if (params.get("newSpace") === "1" && !spaceDialog.current?.open) spaceDialog.current?.showModal();
     if (params.has("search") || params.has("newSpace")) {
       const next = new URLSearchParams(params);
       next.delete("search");
@@ -157,6 +158,12 @@ export function HomePage({
   const [analyzing, setAnalyzing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [shareTarget, setShareTarget] = useState<DocumentSummary | null>(null);
+  const [moveTarget, setMoveTarget] = useState<DocumentSummary | null>(null);
+  const moveDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (moveTarget && !moveDialog.current?.open) moveDialog.current?.showModal();
+  }, [moveTarget]);
   const [deleteTarget, setDeleteTarget] = useState<DocumentSummary | null>(
     null,
   );
@@ -531,23 +538,29 @@ export function HomePage({
       )}
       <WorkspaceSidebar
         className={`fixed inset-y-0 left-0 z-40 w-64 flex-col overflow-hidden border-r border-neutral-200 bg-neutral-100 lg:flex ${menuOpen ? "flex" : "hidden"}`}
-        documents={recentDocuments}
-        loadingDocuments={loadingDocs}
-        spaces={spaces}
-        currentSpace={selectedSpace?.id}
-        returnTo={returnPath}
-        onClose={() => setMenuOpen(false)}
-        onNavigate={() => setMenuOpen(false)}
-        onSearch={() => {
-          setMenuOpen(false);
-          openSearch();
-        }}
-        onNewSpace={() => {
-          setMenuOpen(false);
-          spaceDialog.current?.showModal();
-        }}
+        documents={recentDocuments} loadingDocuments={loadingDocs} spaces={spaces} currentSpace={selectedSpace?.id} returnTo={returnPath}
+        onClose={() => setMenuOpen(false)} onNavigate={() => setMenuOpen(false)}
+        onSearch={() => { setMenuOpen(false); openSearch(); }}
+        onNewSpace={() => { setMenuOpen(false); spaceDialog.current?.showModal(); }}
       />
       <main className="px-4 pb-16 pt-5 sm:px-7 lg:ml-64">
+        {shareTarget && <ShareDocumentDialog documentId={shareTarget.id} title={shareTarget.title} onClose={() => setShareTarget(null)} />}
+        <dialog ref={moveDialog} onClose={() => setMoveTarget(null)} aria-label="Move to space"
+          className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 shadow-lg backdrop:bg-neutral-900/40">
+          <h2 className="mb-3 font-semibold">Move to space</h2>
+          {spaces.length ? spaces.map((space) => <button type="button" key={space.id} className={menuItemClass} onClick={() => {
+            if (!moveTarget) return;
+            const id = moveTarget.id;
+            const next = spaces.map((item) => ({ ...item, sources: item.id === space.id
+              ? [...new Set([...item.sources, id])] : item.sources.filter((source) => source !== id) }));
+            if (saveSpaces(next)) moveDialog.current?.close();
+          }}>{space.name}</button>) : <button type="button" className={menuItemClass} onClick={() => {
+            moveDialog.current?.close();
+            spaceDialog.current?.showModal();
+          }}>Create a space</button>}
+          {spaceError && <p role="alert" className="my-2 text-sm text-red-700">{spaceError}</p>}
+          <button type="button" className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 text-sm" onClick={() => moveDialog.current?.close()}>Cancel</button>
+        </dialog>
         <AnalysisDialog progress={progress} />
         <dialog
           ref={renameDialog}
@@ -938,56 +951,15 @@ export function HomePage({
                     key={doc.id}
                     className="relative p-5 flex flex-col justify-between h-40 bg-white border border-[#EAEAE8] hover:border-primary-300 hover:shadow-md transition-all group"
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDisplayName(doc.title);
-                        setRenameError("");
-                        setRenameTarget(doc);
-                      }}
-                      aria-label={`Rename ${doc.title}`}
-                      title="Edit display name"
-                      className="absolute right-14 top-3 z-10 grid size-10 place-items-center rounded-lg text-neutral-500 hover:bg-primary-50 hover:text-primary-700"
-                    >
-                      <svg
-                        aria-hidden="true"
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z" />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deleting !== null}
-                      onClick={() => {
-                        setDeleteError("");
-                        setDeleteTarget(doc);
-                      }}
-                      aria-label={`Delete ${doc.title}`}
-                      title="Delete document"
-                      className="absolute right-3 top-3 z-10 rounded-lg p-2 text-neutral-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
-                    >
-                      <svg
-                        aria-hidden="true"
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M3 6h18m-2 0-1 14H6L5 6m4 0V3h6v3m-5 4v6m4-6v6" />
-                      </svg>
-                    </button>
+                    <div className="absolute right-3 top-3 z-10 has-[[open]]:z-30">
+                      <OverflowMenu label={`Actions for ${doc.title}`}>
+                        <DocumentMenuAction action="move" onClick={() => { setSpaceError(""); setMoveTarget(doc); }} />
+                        <DocumentMenuAction action="share" onClick={() => setShareTarget(doc)} />
+                        <DocumentMenuAction action="edit" onClick={() => { setDisplayName(doc.title); setRenameError(""); setRenameTarget(doc); }} />
+                        <div className="my-1 h-px bg-neutral-200/80" aria-hidden="true" />
+                        <DocumentMenuAction action="delete" disabled={deleting !== null} onClick={() => { setDeleteError(""); setDeleteTarget(doc); }} />
+                      </OverflowMenu>
+                    </div>
                     <div className="pr-20">
                       <div className="flex items-center gap-2 mb-3">
                         <div className="h-2 w-2 rounded-full bg-primary-500"></div>
