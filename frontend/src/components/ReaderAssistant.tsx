@@ -1,3 +1,4 @@
+import { guestHeaders } from "../api/client";
 import { api } from "../api/client";
 import { useEffect, useState } from "react";
 import type { SearchResult } from "../types";
@@ -60,7 +61,7 @@ export function ReaderAssistant({
     const response = await fetch("/api/assistant", {
       method: "POST",
       signal,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...guestHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({
         documentId,
         query: current.query,

@@ -8,7 +8,8 @@ from .storage import DuplicateUpload, fingerprint
 GUEST_SESSION_TTL_SECONDS = 2 * 60 * 60  # 2 hours
 GUEST_MAX_DOCS_PER_SESSION = 10
 GUEST_MAX_BYTES_PER_SESSION = 50 * 1024 * 1024  # 50 MB
-GUEST_MAX_SESSIONS = 200
+GUEST_MAX_SESSIONS = 32
+GUEST_MAX_TOTAL_BYTES = 96 * 1024 * 1024
 
 
 class GuestLimitError(Exception):
@@ -22,12 +23,10 @@ class _GuestSession:
         self.last_accessed = now
         self.documents: dict[str, SimpleNamespace] = {}
         self.total_bytes = 0
-        self.spaces_revision = 0
-        self.spaces: list = []
 
 
 class GuestStore:
-    """Thread-safe, in-memory-only store for temporary guest documents and spaces."""
+    """Thread-safe, in-memory-only store for temporary guest documents."""
 
     def __init__(
         self,
@@ -71,20 +70,6 @@ class GuestStore:
             self._purge_expired(monotonic())
             return len(self._sessions)
 
-    def get_spaces(self, session_id: str):
-        with self._lock:
-            sess = self._get_or_create(session_id)
-            return sess.spaces_revision, list(sess.spaces)
-
-    def save_spaces(self, session_id: str, revision: int, spaces: list) -> bool:
-        with self._lock:
-            sess = self._get_or_create(session_id)
-            if sess.spaces_revision != revision:
-                return False
-            sess.spaces_revision += 1
-            sess.spaces = list(spaces)
-            return True
-
     def insert(self, document):
         session_id = document.owner
         with self._lock:
@@ -98,6 +83,8 @@ class GuestStore:
             doc_bytes = len(document.original) if document.original else 0
             if sess.total_bytes + doc_bytes > self.max_bytes:
                 raise GuestLimitError("Guest session storage limit reached (50 MB).")
+            if sum(item.total_bytes for item in self._sessions.values()) + doc_bytes > GUEST_MAX_TOTAL_BYTES:
+                raise GuestLimitError("Guest upload capacity is temporarily full. Try again shortly.")
             record = SimpleNamespace(
                 id=document.id,
                 owner=session_id,

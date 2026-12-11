@@ -319,6 +319,7 @@ export function ViewerPage() {
 }
 
 function ReaderWorkspace() {
+  const isGuest = Boolean(api.getGuestSessionId());
   const { documentId, nodeId } = useParams<{
     documentId: string;
     nodeId: string;
@@ -338,6 +339,7 @@ function ReaderWorkspace() {
     );
   }
   function onRecentAction(action: DocumentAction, id: string) {
+    if (isGuest && (action === "move" || action === "share")) return;
     if (documentId !== id || !outline) {
       navigate(`/documents?${new URLSearchParams({ action, document: id })}`);
       return;
@@ -455,12 +457,7 @@ function ReaderWorkspace() {
         if (active) setLibrary(documents);
       })
       .catch(() => {});
-    if (documentId) {
-      if (api.getGuestSessionId?.()) {
-        setHistory((prev) =>
-          [documentId, ...prev.filter((id) => id !== documentId)].slice(0, 30),
-        );
-      } else {
+    if (documentId && !isGuest) {
         try {
           const saved: unknown = JSON.parse(
             localStorage.getItem("folio.reader.history") || "[]",
@@ -477,12 +474,11 @@ function ReaderWorkspace() {
         } catch {
           setHistory([documentId]);
         }
-      }
     }
     return () => {
       active = false;
     };
-  }, [documentId]);
+  }, [documentId, isGuest]);
   const [query, setQuery] = useState(state?.query || "");
   const [assistantSearch, setAssistantSearch] = useState<{
     query: string;
@@ -688,7 +684,7 @@ function ReaderWorkspace() {
             </button>
           ))}
         </div>
-        {isPdf && (
+        {!isGuest && isPdf && (
           <a
             href={sourceUrl}
             target="_blank"
@@ -775,6 +771,7 @@ function ReaderWorkspace() {
                 />
               </h1>
               <div className="flex shrink-0 items-center gap-1">
+                {!isGuest && (
                 <button
                   type="button"
                   onClick={() => setShareOpen(true)}
@@ -782,7 +779,9 @@ function ReaderWorkspace() {
                 >
                   Share
                 </button>
+                )}
                 <OverflowMenu label="Document actions">
+                  {!isGuest && <>
                   <DocumentMenuAction
                     action="move"
                     onClick={() => openDocumentDialog("space")}
@@ -791,6 +790,7 @@ function ReaderWorkspace() {
                     className="my-1 h-px bg-neutral-200/80"
                     aria-hidden="true"
                   />
+                  </>}
                   <DocumentMenuAction
                     action="delete"
                     onClick={() => openDocumentDialog("delete")}
@@ -902,7 +902,7 @@ function ReaderWorkspace() {
                         </>
                       )}
                     </div>
-                    {isDocx && (
+                    {!isGuest && isDocx && (
                       <a
                         href={"/api/docx/" + documentId}
                         download={outline.originalTitle || outline.title}

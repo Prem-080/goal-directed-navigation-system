@@ -1,3 +1,4 @@
+import { guestHeaders } from "../api/client";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ChatComposer } from "./ChatComposer";
@@ -37,7 +38,7 @@ async function generate(
   try {
     const response = await fetch("/api/assistant", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...guestHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({
         query,
         question,

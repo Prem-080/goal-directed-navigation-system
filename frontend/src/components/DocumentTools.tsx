@@ -1,3 +1,4 @@
+import { guestHeaders } from "../api/client";
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -17,7 +18,7 @@ export function DocumentTools({ documentId }: { documentId: string }) {
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
-    fetch('/api/graph/' + documentId, {signal: controller.signal})
+    fetch('/api/graph/' + documentId, { headers: guestHeaders(), cache: "no-store", signal: controller.signal})
       .then(response => {
         if (!response.ok) throw Error('Could not load the passage graph.')
         return response.json()
@@ -34,7 +35,7 @@ export function DocumentTools({ documentId }: { documentId: string }) {
     setMetrics(undefined)
     setStatus('')
     try {
-      const response = await fetch('/api/evaluate', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      const response = await fetch('/api/evaluate', {method: 'POST', headers: { ...guestHeaders(), 'Content-Type': 'application/json'},
         body: JSON.stringify({documentId, query, relevantNodeIds: relevant, currentNodeId: selected})})
       const data = await response.json()
       if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Provide a query and relevant passages.')

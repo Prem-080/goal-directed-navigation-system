@@ -1,3 +1,4 @@
+import { getGuestSessionId, guestHeaders } from "../api/client";
 import { ReaderSkeleton } from "./PageSkeleton";
 import { ControlIcon } from "./ControlIcon";
 import { OverflowMenu, menuItemClass } from "./OverflowMenu";
@@ -254,6 +255,7 @@ export function PdfReader({
         engine.GlobalWorkerOptions.workerSrc = workerUrl;
         const task = engine.getDocument({
           url,
+          httpHeaders: guestHeaders(),
           isEvalSupported: false,
           useWasm: false,
         });
@@ -430,6 +432,7 @@ export function PdfReader({
             >
               Rotate clockwise
             </button>
+            {!getGuestSessionId() && <>
             <a href={url} download={filename} className={menuItemClass}>
               Download PDF
             </a>
@@ -441,6 +444,7 @@ export function PdfReader({
             >
               Open original
             </a>
+            </>}
             {document.fullscreenEnabled && (
               <button
                 type="button"

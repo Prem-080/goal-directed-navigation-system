@@ -7,7 +7,8 @@ import re
 import os
 from secrets import compare_digest
 from typing import Annotated
-from uuid import uuid4
+from urllib.parse import unquote
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -55,7 +56,12 @@ async def require_proxy_key(request: Request, call_next):
     if google_auth.ENABLED and path.startswith("/api/") and not path.startswith("/api/auth/") and not google_auth.identity(request):
         if not valid_guest_id(request.headers.get("x-guest-session")):
             return Response(status_code=401)
-    return await call_next(request)
+    if path == "/api/upload" and request.method == "POST" and not request_actor(request)[0]:
+        return JSONResponse({"detail": "Use the temporary guest uploader."}, status_code=403)
+    response = await call_next(request)
+    if path.startswith("/api/") and valid_guest_id(request.headers.get("x-guest-session")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 google_auth.install(app)
@@ -79,7 +85,7 @@ def valid_guest_id(raw: str | None) -> str | None:
     if not raw or not isinstance(raw, str):
         return None
     candidate = raw.strip()
-    if re.fullmatch(r"[A-Za-z0-9_-]{8,128}", candidate):
+    if re.fullmatch(r"[0-9a-f]{32}", candidate):
         return candidate
     return None
 
@@ -108,15 +114,18 @@ def reset_guest_session(request: Request):
 
 @app.get("/api/spaces")
 def get_spaces(request: Request):
-    _, owner, store = request_actor(request)
+    signed_in, owner, store = request_actor(request)
+    if not signed_in:
+        raise HTTPException(403, "Spaces require sign-in.")
     return spaces_response(*store.get_spaces(owner))
 
 
 @app.post("/api/spaces")
 def update_spaces(request: Request, changes: SpaceChanges):
     is_auth, owner, store = request_actor(request)
-    if is_auth:
-        google_auth.require_request_token(request, changes.requestToken)
+    if not is_auth:
+        raise HTTPException(403, "Spaces require sign-in.")
+    google_auth.require_request_token(request, changes.requestToken)
     revision, current = store.get_spaces(owner)
     if changes.revision != revision:
         raise HTTPException(409, "Spaces changed on another device. Try again with the latest version.")
@@ -190,7 +199,7 @@ def ingest(title, data, url=None, progress=None, owner="local-workspace", store=
         # Keyword search and the reader remain available if the model cannot load.
         import logging
         logging.getLogger("uvicorn.error").warning("Could not preload embeddings for a document", exc_info=True)
-    progress(94, "Saving document and index")
+    progress(94, "Preparing document and index" if store is guest_store else "Saving document and index")
     doc = Document(id=doc_id, owner=owner, title=title, url=url or (f"/api/source/{doc_id}" if pdf else f"upload://{title}"),
                    kind=kind, passages=rows, concepts=labels,
                    edges=edges, vectors=vectors, original=data, fingerprint=digest, upload_key=f"{owner}:{digest}")
@@ -213,13 +222,44 @@ def health():
     return {"status": "ok", "model": MODEL_ID}
 
 
+def scoped_job(job, owner, store):
+    if job is None or store is not guest_store:
+        return job
+    try:
+        parsed = UUID(job)
+    except ValueError as error:
+        raise HTTPException(422, "Invalid analysis ID.") from error
+    return str(uuid5(NAMESPACE_URL, f"folio:guest:{owner}:{parsed}"))
+
+
 @app.post("/api/upload")
 def upload(request: Request, background: BackgroundTasks, file: UploadFile = File(...), job: str | None = None, batch: bool = False):
-    _, owner, store = request_actor(request)
+    signed_in, owner, store = request_actor(request)
+    if not signed_in:
+        raise HTTPException(403, "Use the temporary guest uploader.")
     data = file.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "Maximum upload size is 20 MB.")
-    title = Path(file.filename or "upload.txt").name
+    return queue_upload(Path(file.filename or "upload.txt").name, data, job, batch, owner, store, background)
+
+
+@app.post("/api/guest/upload")
+async def guest_upload(request: Request, background: BackgroundTasks, job: str, batch: bool = False):
+    signed_in, owner, store = request_actor(request)
+    if signed_in:
+        raise HTTPException(403, "A guest session is required.")
+    _, _, encoded_name = request.headers.get("content-type", "").partition("; filename*=UTF-8''")
+    filename = unquote(encoded_name[:4096])
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > MAX_BYTES:
+            raise HTTPException(413, "Maximum upload size is 20 MB.")
+        data.extend(chunk)
+    return queue_upload(Path(filename[:240]).name or "upload.txt", bytes(data),
+                        scoped_job(job, owner, store), batch, owner, store, background)
+
+
+def queue_upload(title, data, job, batch, owner, store, background):
     def operation():
         report(job, 6, "Reading uploaded file")
         if batch:
@@ -271,8 +311,9 @@ def import_archive(title, data, job, owner="local-workspace", store=storage):
 
 
 @app.get("/api/analysis/{job}")
-def analysis_status(job: str):
-    state = status(job)
+def analysis_status(request: Request, job: str):
+    _, owner, store = request_actor(request)
+    state = status(scoped_job(job, owner, store))
     if "items" not in state:
         return state
     documents = [{"outline": outline(require(doc_id, owner=owner, store=store)), "duplicate": duplicate}
@@ -288,6 +329,7 @@ class URLRequest(BaseModel):
 @app.post("/api/analyze")
 def analyze(request: Request, input: URLRequest, background: BackgroundTasks, job: str | None = None):
     _, owner, store = request_actor(request)
+    job = scoped_job(job, owner, store)
     def operation():
         report(job, 8, "Fetching website")
         try:

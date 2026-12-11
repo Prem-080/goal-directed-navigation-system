@@ -1,3 +1,4 @@
+import { guestHeaders } from "../api/client";
 import { preloadedSource } from '../api/preload'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -14,7 +15,7 @@ export function SourceReader({ documentId, title, locator }: { documentId: strin
     const path = '/api/preview/' + encodeURIComponent(documentId)
     const cached = preloadedSource(path)
     const page = cached ? cached.then(async blob => JSON.parse(await blob.text())) :
-      fetch(path, {signal: abort.signal}).then(async response => {
+      fetch(path, {headers: guestHeaders(), cache: "no-store", signal: abort.signal}).then(async response => {
         const body = await response.json()
         if (!response.ok) throw Error(body.detail || 'Could not open the saved source.')
         return body

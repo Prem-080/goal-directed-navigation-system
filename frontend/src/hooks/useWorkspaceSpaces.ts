@@ -6,6 +6,7 @@ import { loadSpaces, type Space } from "../utils/workspaceSpaces";
 export function useWorkspaceSpaces() {
   const { status } = useWorkspaceAuth();
   const token = status?.requestToken;
+  const isGuest = status?.mode !== "workspace" && !status?.user;
   const [snapshot, setSnapshot] = useState<{
     revision: number;
     spaces: Space[];
@@ -15,12 +16,12 @@ export function useWorkspaceSpaces() {
   const saving = useRef(false);
 
   useEffect(() => {
+    if (isGuest) return;
     let active = true;
     const load = async () => {
       try {
         let remote = await api.getSpaces();
         if (!active) return;
-        const isGuest = status?.mode !== "workspace" && !status?.user;
         const marker = "folio.workspace.spaces.imported";
         let legacy: Space[] = [];
         if (!isGuest) {
@@ -58,9 +59,10 @@ export function useWorkspaceSpaces() {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, isGuest]);
 
   async function saveSpaces(change: Space[] | ((current: Space[]) => Space[])) {
+    if (isGuest) return false;
     const current = typeof change === "function" ? latest.current : snapshot;
     if (saving.current || !current) {
       setSpaceError("Spaces are syncing. Try again in a moment.");
@@ -97,7 +99,7 @@ export function useWorkspaceSpaces() {
   }
 
   return {
-    spaces: snapshot?.spaces ?? [],
+    spaces: isGuest ? [] : snapshot?.spaces ?? [],
     saveSpaces,
     spaceError,
     setSpaceError,

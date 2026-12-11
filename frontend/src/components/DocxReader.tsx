@@ -1,3 +1,4 @@
+import { guestHeaders } from "../api/client";
 import { preloadedSource } from '../api/preload'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { renderAsync } from 'docx-preview'
@@ -45,7 +46,7 @@ export function DocxReader({ documentId, title, passage }: {
     const path = '/api/docx/' + encodeURIComponent(documentId)
     const cached = preloadedSource(path)
     const source = cached ? cached.then(blob => blob.arrayBuffer()) :
-      fetch(path, {signal: abort.signal}).then(response => {
+      fetch(path, {headers: guestHeaders(), cache: "no-store", signal: abort.signal}).then(response => {
         if (!response.ok) throw Error('Re-upload the DOCX to open the original document.')
         return response.arrayBuffer()
       })

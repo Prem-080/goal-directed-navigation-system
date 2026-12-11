@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { Fragment, createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 
@@ -6,13 +6,8 @@ import { getGuestSessionId, setGuestSessionId } from "../api/client";
 import { PageSkeleton } from "./PageSkeleton";
 
 function createGuestSessionId(): string {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
-    return crypto.randomUUID().replace(/-/g, "");
-  }
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 type Status = {
@@ -64,8 +59,15 @@ export function WorkspaceAuth({ children }: { children: ReactNode }) {
         keepalive: true,
       }).catch(() => {});
     };
+    const handleRestore = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
     window.addEventListener("pagehide", handleUnload);
-    return () => window.removeEventListener("pagehide", handleUnload);
+    window.addEventListener("pageshow", handleRestore);
+    return () => {
+      window.removeEventListener("pagehide", handleUnload);
+      window.removeEventListener("pageshow", handleRestore);
+    };
   }, [status]);
 
   async function signOut() {
@@ -104,5 +106,5 @@ export function RequireWorkspace() {
       </main>
     );
   if (!status) return <PageSkeleton />;
-  return <Outlet />;
+  return <Fragment key={getGuestSessionId() ?? "account"}><Outlet /></Fragment>;
 }

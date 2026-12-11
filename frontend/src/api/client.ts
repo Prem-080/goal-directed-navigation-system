@@ -19,7 +19,7 @@ export function getGuestSessionId(): string | null {
   return guestSessionId;
 }
 
-function guestHeaders(): Record<string, string> {
+export function guestHeaders(): Record<string, string> {
   return guestSessionId ? { "X-Guest-Session": guestSessionId } : {};
 }
 
@@ -47,6 +47,7 @@ async function errorDetail(response: Response) {
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const url = `${BASE_URL}${path}`;
   const response = await fetch(url, {
+    ...(guestSessionId ? { cache: "no-store" as const } : {}),
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -64,6 +65,18 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 async function upload<T>(path: string, file: File): Promise<T> {
+  if (guestSessionId) {
+    const params = path.includes("?") ? path.slice(path.indexOf("?") + 1) : "";
+    const query = new URLSearchParams(params);
+    const response = await fetch(`${BASE_URL}/guest/upload?${query}`, {
+      method: "POST",
+      cache: "no-store",
+      headers: { ...guestHeaders(), "Content-Type": `application/octet-stream; filename*=UTF-8''${encodeURIComponent(file.name)}` },
+      body: file,
+    });
+    if (!response.ok) throw new ApiError(response.status, await errorDetail(response));
+    return response.json();
+  }
   const response = await fetch(`${BASE_URL}${path}`, {
     method: "POST",
     headers: guestHeaders(),

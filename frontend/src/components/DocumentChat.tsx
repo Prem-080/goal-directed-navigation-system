@@ -1,3 +1,4 @@
+import { guestHeaders } from "../api/client";
 import { ChatComposer } from "./ChatComposer";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
@@ -52,7 +53,7 @@ export function DocumentChat({
       else {
         const response = await fetch("/api/assistant", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { ...guestHeaders(), "Content-Type": "application/json" },
           body: JSON.stringify({
             documentId,
             query: question,
