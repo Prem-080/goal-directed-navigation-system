@@ -12,6 +12,7 @@ from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, Uplo
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from . import google_auth
 from .storage import Document, DuplicateUpload, fingerprint, open_storage
 from .progress import report, run, start, status
 
@@ -46,8 +47,13 @@ async def require_proxy_key(request: Request, call_next):
         supplied = request.headers.get("authorization", "")
         if not compare_digest(supplied.encode(), ("Bearer " + expected).encode()):
             return Response(status_code=401)
+    path = request.url.path
+    if google_auth.ENABLED and path.startswith("/api/") and not path.startswith("/api/auth/") and not google_auth.identity(request):
+        return Response(status_code=401)
     return await call_next(request)
 
+
+google_auth.install(app)
 
 
 def node_index(document, node_id):

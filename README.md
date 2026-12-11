@@ -56,3 +56,9 @@ To copy a retained SQLite database, point `DATABASE_URL` at that database, set `
 The header link **Search multiple PDFs** opens the batch workspace. Choose PDFs or a ZIP containing up to 12 PDFs, then select which analyzed PDFs to search. A ZIP upload is limited to 20 MB, with up to 80 MB of total expanded PDF content. Each PDF is limited to 20 MB. The importer reads ZIP entries in memory and reports invalid PDFs individually.
 
 Analysis runs in the background and reports extraction, concept discovery, index progress by passage count, and storage. The single-file reader preloads its source before navigation. The hosted deployment uses one backend process, so analysis jobs are tracked in that process and must be submitted again if the service restarts mid-job.
+
+### Google sign-in
+
+The welcome page is at `/welcome`. The workspace uses the private Sites access policy and can additionally require Google sign-in. Google authorization is for the existing shared library, so allowlist only accounts that may access the whole library.
+
+Configure a Google OAuth Web application client with the workspace origin plus `/api/auth/google/callback` as its authorized redirect URI. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `FOLIO_GOOGLE_ALLOWED_EMAILS` in Render. Keep the existing `FOLIO_PROXY_KEY` secret. Set `FOLIO_PUBLIC_ORIGIN` if the workspace origin changes. Set `FOLIO_GOOGLE_AUTH=1` after the proxy supports the auth redirects and Folio session cookie. When enabled, protected API routes require an allowlisted Google session.
