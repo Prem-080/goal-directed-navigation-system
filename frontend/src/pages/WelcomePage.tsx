@@ -171,11 +171,27 @@ export function LoginPage() {
               href={`/api/auth/google?next=${encodeURIComponent(target)}`}
               className="mt-7 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-indigo-200 px-4 py-2.5 font-medium text-indigo-950 transition-colors hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
             >
-              <svg aria-hidden="true" className="size-[18px] shrink-0" viewBox="0 0 48 48">
-                <path fill="#4285F4" d="M43.61 24.46c0-1.36-.12-2.66-.35-3.92H24v7.42h11a9.4 9.4 0 0 1-4.08 6.17v5.15h6.61c3.87-3.57 6.08-8.82 6.08-14.82Z" />
-                <path fill="#34A853" d="M24 44c5.52 0 10.15-1.83 13.53-4.72l-6.61-5.15c-1.83 1.23-4.17 1.95-6.92 1.95-5.33 0-9.85-3.6-11.46-8.44H5.73v5.31A20 20 0 0 0 24 44Z" />
-                <path fill="#FBBC05" d="M12.54 27.64a12 12 0 0 1 0-7.28v-5.31H5.73a20 20 0 0 0 0 17.9l6.81-5.31Z" />
-                <path fill="#EA4335" d="M24 11.92c3.01 0 5.71 1.04 7.84 3.08l5.88-5.88C34.14 5.79 29.51 4 24 4A20 20 0 0 0 5.73 15.05l6.81 5.31C14.15 15.52 18.67 11.92 24 11.92Z" />
+              <svg
+                aria-hidden="true"
+                className="size-[18px] shrink-0"
+                viewBox="0 0 48 48"
+              >
+                <path
+                  fill="#4285F4"
+                  d="M43.61 24.46c0-1.36-.12-2.66-.35-3.92H24v7.42h11a9.4 9.4 0 0 1-4.08 6.17v5.15h6.61c3.87-3.57 6.08-8.82 6.08-14.82Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M24 44c5.52 0 10.15-1.83 13.53-4.72l-6.61-5.15c-1.83 1.23-4.17 1.95-6.92 1.95-5.33 0-9.85-3.6-11.46-8.44H5.73v5.31A20 20 0 0 0 24 44Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M12.54 27.64a12 12 0 0 1 0-7.28v-5.31H5.73a20 20 0 0 0 0 17.9l6.81-5.31Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M24 11.92c3.01 0 5.71 1.04 7.84 3.08l5.88-5.88C34.14 5.79 29.51 4 24 4A20 20 0 0 0 5.73 15.05l6.81 5.31C14.15 15.52 18.67 11.92 24 11.92Z"
+                />
               </svg>
               Continue with Google
             </a>
