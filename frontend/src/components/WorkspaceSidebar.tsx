@@ -125,7 +125,7 @@ export function WorkspaceSidebar({
     return (
       <aside
         aria-label="Workspace"
-        className={`group/workspace-sidebar flex flex-col justify-between p-4 ${className}`}
+        className={`group/workspace-sidebar max-h-dvh flex flex-col justify-between p-4 ${className}`}
       >
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -163,7 +163,7 @@ export function WorkspaceSidebar({
   return (
     <aside
       aria-label="Workspace"
-      className={`group/workspace-sidebar ${className}`}
+      className={`group/workspace-sidebar max-h-dvh ${className}`}
     >
       <dialog
         ref={dialog}
@@ -416,7 +416,9 @@ export function WorkspaceSidebar({
           ))}
         </section>
       </div>
-      <WorkspaceAccount />
+      <div className="shrink-0 bg-neutral-100 pb-[env(safe-area-inset-bottom)]">
+        <WorkspaceAccount />
+      </div>
     </aside>
   );
 }
