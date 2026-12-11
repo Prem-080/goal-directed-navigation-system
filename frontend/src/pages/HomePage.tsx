@@ -1132,7 +1132,7 @@ export function HomePage({
                         <button
                           type="button"
                           onClick={() => openSpaceEditor()}
-                          className="folio-new-space flex aspect-square min-w-0 flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-neutral-300 bg-neutral-50 p-3 text-center text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+                          className="folio-new-space flex h-[8.25rem] sm:h-[9.25rem] min-w-0 flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-neutral-300 bg-neutral-50 p-3 text-center text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
                         >
                           <span
                             aria-hidden="true"
@@ -1151,11 +1151,11 @@ export function HomePage({
                               key={space.id}
                               to={`/?space=${space.id}`}
                               title={space.name}
-                              className="group relative aspect-square min-w-0 overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-sm transition-colors hover:border-indigo-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+                              className="group relative h-[8.25rem] min-w-0 overflow-hidden rounded-3xl sm:h-[9.25rem] border border-neutral-200 bg-white shadow-sm transition-colors hover:border-indigo-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
                             >
                               <div
                                 aria-hidden="true"
-                                className="h-[46%] bg-neutral-100 transition-colors group-hover:bg-indigo-50"
+                                className="h-[43%] bg-neutral-100 transition-colors group-hover:bg-indigo-50"
                               />
                               <div className="relative -mt-3 min-w-0 px-3 pb-3 sm:px-4">
                                 <ControlIcon
