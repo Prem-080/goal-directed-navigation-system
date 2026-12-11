@@ -152,7 +152,7 @@ export function WorkspaceSidebar({
         </div>
         <a
           href="/login"
-          className="flex min-h-11 w-full items-center justify-center rounded-xl bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800"
+          className="flex min-h-11 w-full items-center justify-center rounded-xl bg-primary-600 px-4 py-2.5 text-sm font-medium text-white hover:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
         >
           Sign in
         </a>
