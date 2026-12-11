@@ -167,6 +167,16 @@ export function HomePage({
     });
   }
   const [progress, setProgress] = useState<AnalysisProgress | null>(null);
+  const [analysisBackgrounded, setAnalysisBackgrounded] = useState(false);
+  const analysisController = useRef<AbortController | null>(null);
+  const analysisJob = useRef<string | null>(null);
+  const cancelAnalysis = () => {
+    const job = analysisJob.current;
+    analysisController.current?.abort();
+    if (job) void api.cancelAnalysis(job).catch(() => {});
+    setProgress(null);
+    setAnalysisBackgrounded(false);
+  };
   const update =
     (name: string) => (stage: { percent: number; stage: string }) =>
       setProgress({
@@ -174,7 +184,7 @@ export function HomePage({
         stage: stage.stage,
         percent: Math.round(stage.percent * 0.95),
       });
-  const [url, setUrl] = useState(() => params.get("import") || "");
+  const [url,  const [url, setUrl] = useState(() => params.get("import") || "");
   useEffect(() => {
     if (params.get("search") === "1") openSearch();
     if (
@@ -286,22 +296,35 @@ export function HomePage({
 
     setAnalyzing(true);
     setError(null);
+    setAnalysisBackgrounded(false);
+    const controller = new AbortController();
+    analysisController.current = controller;
+    analysisJob.current = null;
 
     try {
       setProgress({ name: url.trim(), percent: 0, stage: "Contacting server" });
-      const response = await api.analyze(url.trim(), update(url.trim()));
+      const response = await api.analyze(url.trim(), update(url.trim()), {
+        signal: controller.signal,
+        onJob: (job) => { analysisJob.current = job; },
+      });
+      analysisJob.current = null;
       setProgress({
         name: url.trim(),
         percent: 97,
         stage: "Preloading source viewer",
       });
       await primeReader(response.outline);
+      if (controller.signal.aborted) return;
       await openSource(response.outline);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to analyze URL");
+      if (!(err instanceof DOMException && err.name === "AbortError"))
+        setError(err instanceof Error ? err.message : "Failed to analyze URL");
     } finally {
+      analysisController.current = null;
+      analysisJob.current = null;
       setAnalyzing(false);
       setProgress(null);
+      setAnalysisBackgrounded(false);
     }
   };
 
@@ -309,23 +332,38 @@ export function HomePage({
     if (!file || analyzing || uploading) return;
     setUploading(true);
     setError(null);
+    setAnalysisBackgrounded(false);
+    const controller = new AbortController();
+    analysisController.current = controller;
+    analysisJob.current = null;
     try {
       setProgress({ name: file.name, percent: 0, stage: "Uploading document" });
-      const response = await api.upload(file, update(file.name));
+      const response = await api.upload(file, update(file.name), {
+        signal: controller.signal,
+        onJob: (job) => { analysisJob.current = job; },
+      });
+      analysisJob.current = null;
       setProgress({
         name: file.name,
         percent: 97,
         stage: "Preloading source viewer",
       });
       await primeReader(response.outline, file);
+      if (controller.signal.aborted) return;
       await openSource(response.outline);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to read this file");
+      if (!(err instanceof DOMException && err.name === "AbortError"))
+        setError(err instanceof Error ? err.message : "Failed to read this file");
     } finally {
+      analysisController.current = null;
+      analysisJob.current = null;
       setUploading(false);
       setProgress(null);
+      setAnalysisBackgrounded(false);
     }
   };
+  useEffect(() => {
+    const dialog = deleteDialog
   useEffect(() => {
     const dialog = deleteDialog.current;
     if (deleteTarget && dialog && !dialog.open) dialog.showModal();
@@ -808,7 +846,13 @@ export function HomePage({
             Cancel
           </button>
         </dialog>
-        <AnalysisDialog progress={progress} />
+        <AnalysisDialog
+          progress={progress}
+          backgrounded={analysisBackgrounded}
+          onBackground={() => setAnalysisBackgrounded(true)}
+          onShow={() => setAnalysisBackgrounded(false)}
+          onCancel={cancelAnalysis}
+        />
         <dialog
           ref={renameDialog}
           aria-labelledby="rename-title"

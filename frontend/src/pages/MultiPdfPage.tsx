@@ -22,6 +22,22 @@ export function MultiPdfPage() {
   const [searched, setSearched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<AnalysisProgress | null>(null);
+  const [analysisBackgrounded, setAnalysisBackgrounded] = useState(false);
+  const analysisController = useRef<AbortController | null>(null);
+  const analysisJob = useRef<string | null>(null);
+  const cancelRequested = useRef(false);
+
+  function cancelAnalysis() {
+    cancelRequested.current = true;
+    const job = analysisJob.current;
+    analysisController.current?.abort();
+    if (job) void api.cancelAnalysis(job).catch(() => {});
+    setProgress(null);
+    setAnalysisBackgrounded(false);
+  }
+
+  useEffect(() => {
+    let active = true;
 
   useEffect(() => {
     let active = true;
@@ -53,6 +69,8 @@ export function MultiPdfPage() {
   async function analyze() {
     if (!files.length || busy || progress) return;
     const queue = files;
+    cancelRequested.current = false;
+    setAnalysisBackgrounded(false);
     setErrors([]);
     setProgress({ name: queue[0].name, stage: "Uploading source", percent: 0 });
     for (const [index, file] of queue.entries()) {
@@ -61,13 +79,21 @@ export function MultiPdfPage() {
         stage: "Uploading source",
         percent: Math.floor((100 * index) / queue.length),
       });
+      const controller = new AbortController();
+      analysisController.current = controller;
+      analysisJob.current = null;
       try {
-        const response = await api.uploadBatch(file, (stage) =>
-          setProgress({
-            name: file.name,
-            stage: stage.stage,
-            percent: Math.floor((100 * index + stage.percent) / queue.length),
-          }),
+        const response = await api.uploadBatch(
+          file,
+          (stage) => setProgress({
+              name: file.name,
+              stage: stage.stage,
+              percent: Math.floor((100 * index + stage.percent) / queue.length),
+            }),
+          {
+            signal: controller.signal,
+            onJob: (job) => { analysisJob.current = job; },
+          },
         );
         const imported = [
           ...new Map(
@@ -91,21 +117,27 @@ export function MultiPdfPage() {
           ...response.errors.map((item) => item.name + " — " + item.message),
         ]);
       } catch (error) {
-        setErrors((previous) => [
-          ...previous,
-          file.name +
-            " — " +
-            (error instanceof Error
-              ? error.message
-              : "Could not analyze file."),
-        ]);
+        if (!(error instanceof DOMException && error.name === "AbortError"))
+          setErrors((previous) => [
+            ...previous,
+            file.name +
+              " — " +
+              (error instanceof Error
+                ? error.message
+                : "Could not analyze file."),
+          ]);
+      } finally {
+        analysisController.current = null;
+        analysisJob.current = null;
       }
+      if (cancelRequested.current) break;
     }
     setProgress(null);
-    setFiles([]);
+    setAnalysisBackgrounded(false);
+    if (!cancelRequested.current) setFiles([]);
   }
 
-  async function search() {
+  async function search() {  async function search() {
     if (!query.trim() || !selected.length || busy || progress) return;
     setBusy(true);
     setErrors([]);
@@ -173,7 +205,13 @@ export function MultiPdfPage() {
   return (
     <div className="mx-auto grid max-w-6xl min-w-0 gap-5 pb-10 sm:pt-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-6">
-        <AnalysisDialog progress={progress} />
+        <AnalysisDialog
+          progress={progress}
+          backgrounded={analysisBackgrounded}
+          onBackground={() => setAnalysisBackgrounded(true)}
+          onShow={() => setAnalysisBackgrounded(false)}
+          onCancel={cancelAnalysis}
+        />
         <div>
           <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">
             Search multiple PDFs

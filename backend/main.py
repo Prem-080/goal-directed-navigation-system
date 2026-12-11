@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from . import google_auth
 from .guest_store import GuestLimitError, GuestStore
 from .storage import Document, DuplicateUpload, fingerprint, open_storage
-from .progress import report, run, start, status
+from .progress import cancel, report, run, start, status
 
 from .ingest import extract, source_preview
 from .retrieval import MODEL_ID, concepts, embeddings, graph, passage_text, path_steps, rank, reading_paths, tokens
@@ -320,6 +320,13 @@ def analysis_status(request: Request, job: str):
                  for doc_id, duplicate in state["items"]]
     result = {"documents": documents, "errors": state["errors"]} if state["batch"] else documents[0]
     return {"percent": 100, "stage": state["stage"], "result": result}
+
+
+@app.delete("/api/analysis/{job}")
+def cancel_analysis(request: Request, job: str):
+    _, owner, store = request_actor(request)
+    cancel(scoped_job(job, owner, store))
+    return {"cancelled": True}
 
 
 class URLRequest(BaseModel):
