@@ -82,14 +82,17 @@ export function MultiPdfPage() {
       try {
         const response = await api.uploadBatch(
           file,
-          (stage) => setProgress({
+          (stage) =>
+            setProgress({
               name: file.name,
               stage: stage.stage,
               percent: Math.floor((100 * index + stage.percent) / queue.length),
             }),
           {
             signal: controller.signal,
-            onJob: (job) => { analysisJob.current = job; },
+            onJob: (job) => {
+              analysisJob.current = job;
+            },
           },
         );
         const imported = [

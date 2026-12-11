@@ -64,7 +64,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json();
 }
 
-async function upload<T>(path: string, file: File, signal?: AbortSignal): Promise<T> {
+async function upload<T>(
+  path: string,
+  file: File,
+  signal?: AbortSignal,
+): Promise<T> {
   if (guestSessionId) {
     const params = path.includes("?") ? path.slice(path.indexOf("?") + 1) : "";
     const query = new URLSearchParams(params);
@@ -72,10 +76,14 @@ async function upload<T>(path: string, file: File, signal?: AbortSignal): Promis
       method: "POST",
       cache: "no-store",
       signal,
-      headers: { ...guestHeaders(), "Content-Type": `application/octet-stream; filename*=UTF-8''${encodeURIComponent(file.name)}` },
+      headers: {
+        ...guestHeaders(),
+        "Content-Type": `application/octet-stream; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      },
       body: file,
     });
-    if (!response.ok) throw new ApiError(response.status, await errorDetail(response));
+    if (!response.ok)
+      throw new ApiError(response.status, await errorDetail(response));
     return response.json();
   }
   const response = await fetch(`${BASE_URL}${path}`, {
@@ -110,14 +118,13 @@ async function track<T>(
   const expires = Date.now() + 15 * 60 * 1000;
   let failures = 0;
   while (Date.now() < expires) {
-    const stage = await request<AnalysisStage & { result?: T; error?: string; cancelled?: boolean }>(
-      "/analysis/" + job,
-      {
-        signal: control?.signal
-          ? AbortSignal.any([control.signal, AbortSignal.timeout(10000)])
-          : AbortSignal.timeout(10000),
-      },
-    ).catch((error) => {
+    const stage = await request<
+      AnalysisStage & { result?: T; error?: string; cancelled?: boolean }
+    >("/analysis/" + job, {
+      signal: control?.signal
+        ? AbortSignal.any([control.signal, AbortSignal.timeout(10000)])
+        : AbortSignal.timeout(10000),
+    }).catch((error) => {
       if (control?.signal?.aborted) throw error;
       if ((error instanceof ApiError && error.status < 500) || ++failures >= 4)
         throw error;
@@ -126,7 +133,8 @@ async function track<T>(
     if (stage) {
       failures = 0;
       if (stage.error) throw Error(stage.error);
-      if (stage.cancelled) throw new DOMException("Analysis cancelled", "AbortError");
+      if (stage.cancelled)
+        throw new DOMException("Analysis cancelled", "AbortError");
       update?.(stage);
       if (stage.result !== undefined) return stage.result;
     }
@@ -179,14 +187,24 @@ export const api = {
     );
   },
 
-  uploadBatch(file: File, update: (stage: AnalysisStage) => void, control?: AnalysisControl) {
+  uploadBatch(
+    file: File,
+    update: (stage: AnalysisStage) => void,
+    control?: AnalysisControl,
+  ) {
     return track<{
       documents: AnalyzeResponse[];
       errors: { name: string; message: string }[];
-    }>((job) => upload("/upload?batch=true&job=" + job, file, control?.signal), update, control);
+    }>(
+      (job) => upload("/upload?batch=true&job=" + job, file, control?.signal),
+      update,
+      control,
+    );
   },
   cancelAnalysis(job: string) {
-    return request<{ cancelled: boolean }>(`/analysis/${job}`, { method: "DELETE" });
+    return request<{ cancelled: boolean }>(`/analysis/${job}`, {
+      method: "DELETE",
+    });
   },
   search(
     documentId: string,

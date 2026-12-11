@@ -305,7 +305,9 @@ export function HomePage({
       setProgress({ name: url.trim(), percent: 0, stage: "Contacting server" });
       const response = await api.analyze(url.trim(), update(url.trim()), {
         signal: controller.signal,
-        onJob: (job) => { analysisJob.current = job; },
+        onJob: (job) => {
+          analysisJob.current = job;
+        },
       });
       analysisJob.current = null;
       setProgress({
@@ -340,7 +342,9 @@ export function HomePage({
       setProgress({ name: file.name, percent: 0, stage: "Uploading document" });
       const response = await api.upload(file, update(file.name), {
         signal: controller.signal,
-        onJob: (job) => { analysisJob.current = job; },
+        onJob: (job) => {
+          analysisJob.current = job;
+        },
       });
       analysisJob.current = null;
       setProgress({
@@ -353,7 +357,9 @@ export function HomePage({
       await openSource(response.outline);
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError"))
-        setError(err instanceof Error ? err.message : "Failed to read this file");
+        setError(
+          err instanceof Error ? err.message : "Failed to read this file",
+        );
     } finally {
       analysisController.current = null;
       analysisJob.current = null;
