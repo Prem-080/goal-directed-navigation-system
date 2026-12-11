@@ -1,11 +1,19 @@
 const pathParam = "__folio_route";
 const requestHeaders = [
-  "accept", "content-type", "cookie", "range", "if-range",
+  "accept",
+  "content-type",
+  "cookie",
+  "range",
+  "if-range",
   "x-guest-session",
 ];
 const responseHeaders = [
-  "content-type", "content-disposition", "content-range",
-  "accept-ranges", "location", "x-content-type-options",
+  "content-type",
+  "content-disposition",
+  "content-range",
+  "accept-ranges",
+  "location",
+  "x-content-type-options",
 ];
 
 export default {
@@ -13,7 +21,10 @@ export default {
     const backend = process.env.FOLIO_BACKEND_URL;
     const key = process.env.FOLIO_PROXY_KEY;
     if (!backend || !key) {
-      return Response.json({ detail: "Folio proxy is not configured." }, { status: 503 });
+      return Response.json(
+        { detail: "Folio proxy is not configured." },
+        { status: 503 },
+      );
     }
 
     const incoming = new URL(request.url);
@@ -25,7 +36,11 @@ export default {
 
     try {
       const upstream = new URL(backend);
-      if (upstream.protocol !== "https:" || upstream.username || upstream.password) {
+      if (
+        upstream.protocol !== "https:" ||
+        upstream.username ||
+        upstream.password
+      ) {
         throw new Error("Invalid backend configuration");
       }
       upstream.pathname = "/api/" + route;
@@ -55,9 +70,15 @@ export default {
       for (const cookie of response.headers.getSetCookie()) {
         outgoing.append("set-cookie", cookie);
       }
-      return new Response(response.body, { status: response.status, headers: outgoing });
+      return new Response(response.body, {
+        status: response.status,
+        headers: outgoing,
+      });
     } catch {
-      return Response.json({ detail: "Could not reach the Folio backend." }, { status: 502 });
+      return Response.json(
+        { detail: "Could not reach the Folio backend." },
+        { status: 502 },
+      );
     }
   },
 };
