@@ -885,39 +885,6 @@ function ReaderWorkspace() {
                   mobilePane === "source" ? "block" : "hidden",
                 )}
               >
-                {!isPdf && !isDocx && (
-                  <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-3 backdrop-blur-md md:px-6">
-                    <div className="min-w-0 flex items-center gap-3">
-                      <span className="text-[13px] font-medium text-[#6B6B67]">
-                        {isDocx
-                          ? "Word Document"
-                          : isUploadedDocument
-                            ? "Document Viewer"
-                            : "Website Viewer"}
-                      </span>
-                      {activeResult && (
-                        <>
-                          <div className="h-4 w-px bg-[#EAEAE8]" />
-                          <span className="text-[13px] font-medium text-primary-600 truncate max-w-[400px]">
-                            Match: {activeResult.title}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    {!isPdf && !isUploadedDocument && (
-                      <a
-                        href={outline.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1.5 rounded-lg border border-[#EAEAE8] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111111] shadow-sm hover:border-primary-300 hover:text-primary-600 transition-colors"
-                      >
-                        Open Original
-                        <ControlIcon name="external" size={14} />
-                      </a>
-                    )}
-                  </div>
-                )}
-
                 {isPdf && activeResult && (
                   <div className="absolute bottom-4 left-4 right-4 z-10 hidden md:block rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
                     <strong>{activeResult.sourceLocation}</strong>
@@ -971,6 +938,8 @@ function ReaderWorkspace() {
                     documentId={documentId}
                     title={outline.title}
                     locator={activeResult?.sourceLocation}
+                    originalUrl={isUploadedDocument ? undefined : outline.url}
+                    onSearch={() => { setTool("search"); setMobilePane("tools"); }}
                   />
                 )}
               </main>

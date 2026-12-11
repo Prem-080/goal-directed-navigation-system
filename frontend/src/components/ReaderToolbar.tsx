@@ -9,6 +9,7 @@ const clampZoom = (value: number) =>
 
 export function ReaderToolbar({
   format,
+  sectionNavigation = false,
   pageCount,
   currentPage,
   jump,
@@ -20,6 +21,7 @@ export function ReaderToolbar({
   children,
 }: {
   format: string;
+  sectionNavigation?: boolean;
   pageCount: number;
   currentPage: number;
   jump: (page: number) => void;
@@ -41,7 +43,7 @@ export function ReaderToolbar({
         <ControlIcon name="left" size={16} /> Previous
       </Button>
       <span className="text-sm">
-        {pageCount ? `${currentPage} / ${pageCount}` : format}
+        {pageCount ? `${sectionNavigation ? "Passage " : ""}${currentPage} / ${pageCount}` : format}
       </span>
       <Button
         size="sm"
@@ -51,7 +53,7 @@ export function ReaderToolbar({
       >
         Next <ControlIcon name="right" size={16} />
       </Button>
-      <select
+      {!sectionNavigation && <select
         aria-label={format + " reading mode"}
         value={layout}
         onChange={(event) =>
@@ -61,7 +63,7 @@ export function ReaderToolbar({
       >
         <option value="continuous">Continuous</option>
         <option value="single">Single page</option>
-      </select>
+      </select>}
       <OverflowMenu
         label={format + " zoom"}
         trigger={
@@ -104,7 +106,7 @@ export function ReaderToolbar({
         </div>
         {[
           ["width", "Fit width"],
-          ["page", "Fit page"],
+          ...(!sectionNavigation ? [["page", "Fit page"]] : []),
           ...zoomPresets.map((value) => [String(value), `${value}%`]),
         ].map(([value, label]) => (
           <button
