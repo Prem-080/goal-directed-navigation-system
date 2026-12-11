@@ -1101,19 +1101,31 @@ export function HomePage({
                   {!selectedSpace && (
                     <section aria-label="Spaces">
                       <div className="mb-5 flex flex-wrap items-center gap-4">
-                        <h2 className="text-xl font-semibold text-neutral-900">Spaces</h2>
+                        <h2 className="text-xl font-semibold text-neutral-900">
+                          Spaces
+                        </h2>
                         <label className="relative inline-flex items-center gap-1.5 text-neutral-600">
                           <ControlIcon name="history" size={16} />
                           <select
                             aria-label="Sort spaces"
                             value={spaceOrder}
-                            onChange={(event) => setSpaceOrder(event.target.value)}
+                            onChange={(event) =>
+                              setSpaceOrder(event.target.value)
+                            }
                             className="appearance-none rounded-md bg-transparent py-1.5 pr-6 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
                           >
-                            <option value="newest" className="bg-neutral-50">Newest</option>
-                            <option value="name" className="bg-neutral-50">Name</option>
+                            <option value="newest" className="bg-neutral-50">
+                              Newest
+                            </option>
+                            <option value="name" className="bg-neutral-50">
+                              Name
+                            </option>
                           </select>
-                          <ControlIcon name="chevron" size={14} className="pointer-events-none absolute right-1" />
+                          <ControlIcon
+                            name="chevron"
+                            size={14}
+                            className="pointer-events-none absolute right-1"
+                          />
                         </label>
                       </div>
                       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 sm:gap-4">
@@ -1122,13 +1134,18 @@ export function HomePage({
                           onClick={() => openSpaceEditor()}
                           className="folio-new-space flex aspect-square min-w-0 flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-neutral-300 bg-neutral-50 p-3 text-center text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
                         >
-                          <span aria-hidden="true" className="folio-new-space-icon grid size-10 shrink-0 place-items-center rounded-full bg-neutral-200">
+                          <span
+                            aria-hidden="true"
+                            className="folio-new-space-icon grid size-10 shrink-0 place-items-center rounded-full bg-neutral-200"
+                          >
                             <ControlIcon name="plus" size={22} />
                           </span>
                           New space
                         </button>
                         {sortedSpaces.map((space) => {
-                          const sourceCount = documents.filter((doc) => space.sources.includes(doc.id)).length;
+                          const sourceCount = documents.filter((doc) =>
+                            space.sources.includes(doc.id),
+                          ).length;
                           return (
                             <Link
                               key={space.id}
@@ -1136,12 +1153,22 @@ export function HomePage({
                               title={space.name}
                               className="group relative aspect-square min-w-0 overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-sm transition-colors hover:border-indigo-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
                             >
-                              <div aria-hidden="true" className="h-[46%] bg-neutral-100 transition-colors group-hover:bg-indigo-50" />
+                              <div
+                                aria-hidden="true"
+                                className="h-[46%] bg-neutral-100 transition-colors group-hover:bg-indigo-50"
+                              />
                               <div className="relative -mt-3 min-w-0 px-3 pb-3 sm:px-4">
-                                <ControlIcon name="space" size={22} className="rounded bg-white text-neutral-500" />
-                                <span className="mt-2 block truncate text-sm font-medium text-neutral-900 sm:text-base">{space.name}</span>
+                                <ControlIcon
+                                  name="space"
+                                  size={22}
+                                  className="rounded bg-white text-neutral-500"
+                                />
+                                <span className="mt-2 block truncate text-sm font-medium text-neutral-900 sm:text-base">
+                                  {space.name}
+                                </span>
                                 <span className="mt-1 block text-xs text-neutral-600 sm:text-sm">
-                                  {sourceCount} {sourceCount === 1 ? "source" : "sources"}
+                                  {sourceCount}{" "}
+                                  {sourceCount === 1 ? "source" : "sources"}
                                 </span>
                               </div>
                             </Link>
