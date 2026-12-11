@@ -213,7 +213,11 @@ function InsightsPanel({
                     {b}
                   </span>
                   {i < arr.length - 1 && (
-                    <ControlIcon name="right" size={12} className="text-neutral-500" />
+                    <ControlIcon
+                      name="right"
+                      size={12}
+                      className="text-neutral-500"
+                    />
                   )}
                 </span>
               ))}

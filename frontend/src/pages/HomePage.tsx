@@ -118,7 +118,8 @@ export function HomePage({
   useEffect(() => {
     const clearHistory = () => setHistory([]);
     window.addEventListener("folio:history-cleared", clearHistory);
-    return () => window.removeEventListener("folio:history-cleared", clearHistory);
+    return () =>
+      window.removeEventListener("folio:history-cleared", clearHistory);
   }, []);
   const selectedSpace = spaces.find(
     (space) => space.id === params.get("space"),
@@ -509,7 +510,11 @@ export function HomePage({
                 onClick={() => searchDialog.current?.close()}
                 className="flex min-h-11 items-center gap-3 rounded-lg px-2.5 py-2 text-sm outline-none hover:bg-neutral-100 focus-visible:bg-indigo-50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-indigo-300"
               >
-                <ControlIcon name={doc.sourceType === "web" ? "external" : "doc"} size={20} className="text-neutral-500" />
+                <ControlIcon
+                  name={doc.sourceType === "web" ? "external" : "doc"}
+                  size={20}
+                  className="text-neutral-500"
+                />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">
                     {doc.title}
@@ -550,7 +555,11 @@ export function HomePage({
                   onClick={() => searchDialog.current?.close()}
                   className="flex min-h-11 items-center gap-3 rounded-lg px-2.5 py-2 text-sm outline-none hover:bg-neutral-100 focus-visible:bg-indigo-50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-indigo-300"
                 >
-                  <ControlIcon name="space" size={20} className="text-indigo-700" />
+                  <ControlIcon
+                    name="space"
+                    size={20}
+                    className="text-indigo-700"
+                  />
                   <span className="min-w-0 flex-1 truncate font-medium">
                     {space.name}
                   </span>
