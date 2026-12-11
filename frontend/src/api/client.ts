@@ -97,7 +97,12 @@ type SpaceSnapshot = { revision: number; spaces: Space[] };
 
 export const api = {
   getSpaces: () => request<SpaceSnapshot>("/spaces", { cache: "no-store" }),
-  saveSpaces: (revision: number, spaces: Space[], requestToken?: string | null, importLocal = false) =>
+  saveSpaces: (
+    revision: number,
+    spaces: Space[],
+    requestToken?: string | null,
+    importLocal = false,
+  ) =>
     request<SpaceSnapshot>("/spaces", {
       method: "POST",
       body: JSON.stringify({ revision, spaces, requestToken, importLocal }),
@@ -195,4 +200,3 @@ export const api = {
     return request("/health");
   },
 };
-

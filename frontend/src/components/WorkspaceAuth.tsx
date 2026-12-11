@@ -80,4 +80,3 @@ export function RequireWorkspace() {
   if (status.mode !== "workspace" && !status.user) return <GuestWorkspace />;
   return <Outlet />;
 }
-

@@ -6,7 +6,10 @@ import { loadSpaces, type Space } from "../utils/workspaceSpaces";
 export function useWorkspaceSpaces() {
   const { status } = useWorkspaceAuth();
   const token = status?.requestToken;
-  const [snapshot, setSnapshot] = useState<{ revision: number; spaces: Space[] }>();
+  const [snapshot, setSnapshot] = useState<{
+    revision: number;
+    spaces: Space[];
+  }>();
   const [spaceError, setSpaceError] = useState("");
   const latest = useRef<typeof snapshot>();
   const saving = useRef(false);
@@ -27,9 +30,16 @@ export function useWorkspaceSpaces() {
         if (legacy.length) {
           try {
             remote = await api.saveSpaces(remote.revision, legacy, token, true);
-            try { localStorage.setItem(marker, "1"); } catch { /* Import can be safely retried. */ }
+            try {
+              localStorage.setItem(marker, "1");
+            } catch {
+              /* Import can be safely retried. */
+            }
           } catch {
-            if (active) setSpaceError("Could not sync spaces from this browser. Reload to retry.");
+            if (active)
+              setSpaceError(
+                "Could not sync spaces from this browser. Reload to retry.",
+              );
             remote = await api.getSpaces();
           }
         }
@@ -37,11 +47,14 @@ export function useWorkspaceSpaces() {
         latest.current = remote;
         setSnapshot(remote);
       } catch {
-        if (active) setSpaceError("Could not load your spaces. Reload to retry.");
+        if (active)
+          setSpaceError("Could not load your spaces. Reload to retry.");
       }
     };
     void load();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   async function saveSpaces(change: Space[] | ((current: Space[]) => Space[])) {
@@ -52,7 +65,8 @@ export function useWorkspaceSpaces() {
     }
     saving.current = true;
     try {
-      const next = typeof change === "function" ? change(current.spaces) : change;
+      const next =
+        typeof change === "function" ? change(current.spaces) : change;
       const result = await api.saveSpaces(current.revision, next, token);
       latest.current = result;
       setSnapshot(result);
@@ -64,7 +78,9 @@ export function useWorkspaceSpaces() {
           const current = await api.getSpaces();
           latest.current = current;
           setSnapshot(current);
-          setSpaceError("Spaces changed on another device. Review the latest version and try again.");
+          setSpaceError(
+            "Spaces changed on another device. Review the latest version and try again.",
+          );
         } catch {
           setSpaceError("Could not refresh spaces. Reload to retry.");
         }
@@ -77,5 +93,10 @@ export function useWorkspaceSpaces() {
     }
   }
 
-  return { spaces: snapshot?.spaces ?? [], saveSpaces, spaceError, setSpaceError };
+  return {
+    spaces: snapshot?.spaces ?? [],
+    saveSpaces,
+    spaceError,
+    setSpaceError,
+  };
 }

@@ -48,7 +48,8 @@ export function HomePage({
     }
   }, [location.hash, location.key]);
   const [params, setParams] = useSearchParams();
-  const { spaces, saveSpaces, spaceError, setSpaceError } = useWorkspaceSpaces();
+  const { spaces, saveSpaces, spaceError, setSpaceError } =
+    useWorkspaceSpaces();
   const [spaceName, setSpaceName] = useState("");
   const [spaceDescription, setSpaceDescription] = useState("");
   const [editingSpace, setEditingSpace] = useState<string>();
@@ -144,7 +145,10 @@ export function HomePage({
   }
 
   async function openSource(outline: Parameters<typeof primeReader>[0]) {
-    if (selectedSpace && !(await updateMembership(selectedSpace, outline.id, true))) {
+    if (
+      selectedSpace &&
+      !(await updateMembership(selectedSpace, outline.id, true))
+    ) {
       setError("Source saved to My Library. Could not add it to this space.");
       return;
     }
@@ -238,9 +242,9 @@ export function HomePage({
 
   async function renameSpace(space: Space, name: string) {
     if (
-      !await saveSpaces(
+      !(await saveSpaces(
         spaces.map((item) => (item.id === space.id ? { ...item, name } : item)),
-      )
+      ))
     ) {
       throw new Error("Could not save the space. Try again.");
     }

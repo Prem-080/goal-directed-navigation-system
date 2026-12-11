@@ -385,9 +385,10 @@ function ReaderWorkspace() {
     if (!documentId) return;
     const next = spaces.map((space) => ({
       ...space,
-      sources: space.id === spaceId
-        ? [...new Set([...space.sources, documentId])]
-        : space.sources.filter((id) => id !== documentId),
+      sources:
+        space.id === spaceId
+          ? [...new Set([...space.sources, documentId])]
+          : space.sources.filter((id) => id !== documentId),
     }));
     if (await saveSpaces(next)) {
       documentDialog.current?.close();
@@ -845,7 +846,8 @@ function ReaderWorkspace() {
                   Delete {outline.title} from your library?
                 </p>
               )}
-              {(actionNotice || (documentDialogMode === "space" && spaceError)) && (
+              {(actionNotice ||
+                (documentDialogMode === "space" && spaceError)) && (
                 <p role="alert" className="mt-2 text-sm text-red-700">
                   {actionNotice || spaceError}
                 </p>
