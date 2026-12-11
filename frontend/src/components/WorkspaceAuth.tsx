@@ -1,14 +1,16 @@
-import { lazy, createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 
+import { getGuestSessionId, setGuestSessionId } from "../api/client";
 import { PageSkeleton } from "./PageSkeleton";
 
-const GuestWorkspace = lazy(() =>
-  import("../pages/GuestWorkspace").then((module) => ({
-    default: module.GuestWorkspace,
-  })),
-);
+function createGuestSessionId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID().replace(/-/g, "");
+  }
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
+}
 
 type Status = {
   mode: "workspace" | "google" | "unavailable";
@@ -34,13 +36,34 @@ export function WorkspaceAuth({ children }: { children: ReactNode }) {
     })
       .then(async (response) => {
         if (!response.ok) throw new Error("Access check failed.");
-        setStatus(await response.json());
+        const nextStatus: Status = await response.json();
+        if (nextStatus.mode !== "workspace" && !nextStatus.user) {
+          setGuestSessionId(getGuestSessionId() || createGuestSessionId());
+        } else {
+          setGuestSessionId(null);
+        }
+        setStatus(nextStatus);
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!status || status.mode === "workspace" || status.user) return;
+    const handleUnload = () => {
+      const guestId = getGuestSessionId();
+      if (!guestId) return;
+      void fetch("/api/guest/reset", {
+        method: "POST",
+        headers: { "X-Guest-Session": guestId },
+        keepalive: true,
+      }).catch(() => {});
+    };
+    window.addEventListener("pagehide", handleUnload);
+    return () => window.removeEventListener("pagehide", handleUnload);
+  }, [status]);
 
   async function signOut() {
     const response = await fetch("/api/auth/logout", {
@@ -50,6 +73,7 @@ export function WorkspaceAuth({ children }: { children: ReactNode }) {
       body: JSON.stringify({ requestToken: status?.requestToken }),
     });
     if (!response.ok) throw new Error("Could not sign out.");
+    setGuestSessionId(createGuestSessionId());
     setStatus({ mode: "google", user: null });
     navigate("/", { replace: true });
   }
@@ -77,6 +101,5 @@ export function RequireWorkspace() {
       </main>
     );
   if (!status) return <PageSkeleton />;
-  if (status.mode !== "workspace" && !status.user) return <GuestWorkspace />;
   return <Outlet />;
 }

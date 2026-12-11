@@ -39,7 +39,10 @@ export function WorkspaceAccount() {
     () => matchMedia("(prefers-color-scheme: dark)").matches,
   );
   const dark = theme === "dark" || (theme === "system" && systemDark);
-  const identityName = name || status?.user?.name || "Workspace profile";
+  const isGuest = status?.mode === "google" && !status?.user;
+  const identityName = isGuest
+    ? "Guest session"
+    : name || status?.user?.name || "Workspace profile";
   const [draft, setDraft] = useState(name);
   const [tab, setTab] = useState<(typeof sections)[number]["label"]>("Account");
   const [notice, setNotice] = useState("");
@@ -154,6 +157,14 @@ export function WorkspaceAccount() {
                 <ControlIcon name="logout" /> Log out
               </button>
             </div>
+          )}
+          {isGuest && (
+            <a
+              href={`/api/auth/google?next=${encodeURIComponent(window.location.pathname + window.location.search)}`}
+              className={menuRow}
+            >
+              Sign in with Google
+            </a>
           )}
           {notice && (
             <p role="status" className="px-3 py-2 text-xs text-neutral-600">

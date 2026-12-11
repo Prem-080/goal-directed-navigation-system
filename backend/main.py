@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from . import google_auth
+from .guest_store import GuestLimitError, GuestStore
 from .storage import Document, DuplicateUpload, fingerprint, open_storage
 from .progress import report, run, start, status
 
@@ -24,6 +25,7 @@ from .web_source import MAX_BYTES, fetch
 BASE = Path(__file__).resolve().parent
 DIST = BASE.parent / "frontend/dist"
 storage = open_storage()
+guest_store = GuestStore()
 
 
 @asynccontextmanager
@@ -36,6 +38,7 @@ async def lifespan(_):
 
 
 app = FastAPI(title="Folio API", lifespan=lifespan)
+app.state.storage = storage
 
 @app.middleware("http")
 async def require_proxy_key(request: Request, call_next):
@@ -50,7 +53,8 @@ async def require_proxy_key(request: Request, call_next):
             return Response(status_code=401)
     path = request.url.path
     if google_auth.ENABLED and path.startswith("/api/") and not path.startswith("/api/auth/") and not google_auth.identity(request):
-        return Response(status_code=401)
+        if not valid_guest_id(request.headers.get("x-guest-session")):
+            return Response(status_code=401)
     return await call_next(request)
 
 
@@ -71,25 +75,49 @@ class SpaceChanges(BaseModel):
     importLocal: bool = False
 
 
-def space_owner(request: Request):
+def valid_guest_id(raw: str | None) -> str | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    candidate = raw.strip()
+    if re.fullmatch(r"[A-Za-z0-9_-]{8,128}", candidate):
+        return candidate
+    return None
+
+
+def request_actor(request: Request):
     user = google_auth.identity(request)
-    return user["email"] if user else "local-workspace"
+    if user:
+        return True, user["sub"], storage
+    guest_id = valid_guest_id(request.headers.get("x-guest-session"))
+    if guest_id:
+        return False, guest_id, guest_store
+    return True, "local-workspace", storage
 
 
 def spaces_response(revision, spaces):
     return JSONResponse({"revision": revision, "spaces": spaces}, headers={"Cache-Control": "no-store"})
 
 
+@app.post("/api/guest/reset")
+def reset_guest_session(request: Request):
+    guest_id = valid_guest_id(request.headers.get("x-guest-session"))
+    if guest_id:
+        guest_store.reset_session(guest_id)
+    return JSONResponse({"reset": True}, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/spaces")
 def get_spaces(request: Request):
-    return spaces_response(*storage.get_spaces(space_owner(request)))
+    _, owner, store = request_actor(request)
+    return spaces_response(*store.get_spaces(owner))
 
 
 @app.post("/api/spaces")
 def update_spaces(request: Request, changes: SpaceChanges):
-    google_auth.require_request_token(request, changes.requestToken)
-    owner = space_owner(request)
-    revision, current = storage.get_spaces(owner)
+    is_auth, owner, store = request_actor(request)
+    if is_auth:
+        google_auth.require_request_token(request, changes.requestToken)
+    revision, current = store.get_spaces(owner)
     if changes.revision != revision:
         raise HTTPException(409, "Spaces changed on another device. Try again with the latest version.")
     incoming = [space.model_dump() for space in changes.spaces]
@@ -102,7 +130,7 @@ def update_spaces(request: Request, changes: SpaceChanges):
         raise HTTPException(422, "This account can store up to 200 spaces.")
     if incoming == current:
         return spaces_response(revision, current)
-    if not storage.save_spaces(owner, revision, incoming):
+    if not store.save_spaces(owner, revision, incoming):
         raise HTTPException(409, "Spaces changed on another device. Try again with the latest version.")
     return spaces_response(revision + 1, incoming)
 
@@ -116,8 +144,8 @@ def node_index(document, node_id):
     return index
 
 
-def require(document_id, source=False):
-    doc = storage.get(document_id, source)
+def require(document_id, source=False, owner=None, store=storage):
+    doc = store.get(document_id, source, owner=owner)
     if doc is None:
         raise HTTPException(404, "Document not found.")
     return doc
@@ -129,16 +157,16 @@ def outline(doc):
             "totalNodes": len(doc.passages), "sourceType": doc.kind}
 
 
-def ingest(title, data, url=None, progress=None):
+def ingest(title, data, url=None, progress=None, owner="local-workspace", store=storage):
     progress = progress or (lambda percent, stage: None)
     pdf = not url and title.lower().endswith(".pdf")
     kind = "web" if url else "pdf" if pdf else "document"
     source_url = url or ""
     digest = fingerprint(kind, source_url, data)
     progress(12, "Checking for an existing copy")
-    if existing := storage.find_duplicate(digest, kind):
+    if existing := store.find_duplicate(digest, kind, owner=owner):
         progress(100, "Using existing document")
-        return {"outline": outline(require(existing)), "duplicate": True}
+        return {"outline": outline(require(existing, owner=owner, store=store)), "duplicate": True}
     progress(20, "Extracting text and document structure")
     try:
         rows = extract("source.html" if url else title, data)
@@ -163,17 +191,19 @@ def ingest(title, data, url=None, progress=None):
         import logging
         logging.getLogger("uvicorn.error").warning("Could not preload embeddings for a document", exc_info=True)
     progress(94, "Saving document and index")
-    doc = Document(id=doc_id, title=title, url=url or (f"/api/source/{doc_id}" if pdf else f"upload://{title}"),
+    doc = Document(id=doc_id, owner=owner, title=title, url=url or (f"/api/source/{doc_id}" if pdf else f"upload://{title}"),
                    kind=kind, passages=rows, concepts=labels,
-                   edges=edges, vectors=vectors, original=data, fingerprint=digest, upload_key=digest)
+                   edges=edges, vectors=vectors, original=data, fingerprint=digest, upload_key=f"{owner}:{digest}")
     try:
-        storage.insert(doc)
+        store.insert(doc)
+    except GuestLimitError as error:
+        raise HTTPException(413, str(error)) from error
     except DuplicateUpload:
-        existing = storage.find_duplicate(digest, kind)
+        existing = store.find_duplicate(digest, kind, owner=owner)
         if existing is None:
             raise HTTPException(409, "Another request changed this document. Try uploading again.")
         progress(100, "Using existing document")
-        return {"outline": outline(require(existing)), "duplicate": True}
+        return {"outline": outline(require(existing, owner=owner, store=store)), "duplicate": True}
     progress(100, "Ready to read")
     return {"outline": outline(doc)}
 
@@ -184,7 +214,8 @@ def health():
 
 
 @app.post("/api/upload")
-def upload(background: BackgroundTasks, file: UploadFile = File(...), job: str | None = None, batch: bool = False):
+def upload(request: Request, background: BackgroundTasks, file: UploadFile = File(...), job: str | None = None, batch: bool = False):
+    _, owner, store = request_actor(request)
     data = file.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "Maximum upload size is 20 MB.")
@@ -192,8 +223,8 @@ def upload(background: BackgroundTasks, file: UploadFile = File(...), job: str |
     def operation():
         report(job, 6, "Reading uploaded file")
         if batch:
-            return import_archive(title, data, job)
-        return ingest(title, data, progress=lambda value, stage: report(job, value, stage))
+            return import_archive(title, data, job, owner=owner, store=store)
+        return ingest(title, data, progress=lambda value, stage: report(job, value, stage), owner=owner, store=store)
 
     if not job:
         return operation()
@@ -202,11 +233,11 @@ def upload(background: BackgroundTasks, file: UploadFile = File(...), job: str |
     return {"job": job}
 
 
-def import_archive(title, data, job):
+def import_archive(title, data, job, owner="local-workspace", store=storage):
     if not title.lower().endswith(".zip"):
         if not title.lower().endswith(".pdf"):
             raise HTTPException(422, "Select a PDF or a ZIP containing PDFs.")
-        return {"documents": [ingest(title, data, progress=lambda value, stage: report(job, value, stage))],
+        return {"documents": [ingest(title, data, progress=lambda value, stage: report(job, value, stage), owner=owner, store=store)],
                 "errors": []}
     reports, errors = [], []
     try:
@@ -230,7 +261,7 @@ def import_archive(title, data, job):
                     def update_progress(value, stage):
                         overall = 10 + int(89 * (index + value / 100) / len(entries))
                         report(job, overall, f"{name} ({index + 1}/{len(entries)}) · {stage}")
-                    reports.append(ingest(name, data, progress=update_progress))
+                    reports.append(ingest(name, data, progress=update_progress, owner=owner, store=store))
                 except (HTTPException, OSError, ValueError, RuntimeError, BadZipFile, NotImplementedError) as error:
                     errors.append({"name": name, "message": error.detail if isinstance(error, HTTPException) else str(error)})
     except BadZipFile as error:
@@ -244,7 +275,7 @@ def analysis_status(job: str):
     state = status(job)
     if "items" not in state:
         return state
-    documents = [{"outline": outline(require(doc_id)), "duplicate": duplicate}
+    documents = [{"outline": outline(require(doc_id, owner=owner, store=store)), "duplicate": duplicate}
                  for doc_id, duplicate in state["items"]]
     result = {"documents": documents, "errors": state["errors"]} if state["batch"] else documents[0]
     return {"percent": 100, "stage": state["stage"], "result": result}
@@ -255,14 +286,15 @@ class URLRequest(BaseModel):
 
 
 @app.post("/api/analyze")
-def analyze(input: URLRequest, background: BackgroundTasks, job: str | None = None):
+def analyze(request: Request, input: URLRequest, background: BackgroundTasks, job: str | None = None):
+    _, owner, store = request_actor(request)
     def operation():
         report(job, 8, "Fetching website")
         try:
             url, data = fetch(input.url.strip())
         except (ValueError, OSError, LookupError) as error:
             raise HTTPException(422, str(error)) from error
-        return ingest(url, data, url, lambda value, stage: report(job, value, stage))
+        return ingest(url, data, url, lambda value, stage: report(job, value, stage), owner=owner, store=store)
 
     if not job:
         return operation()
@@ -272,39 +304,44 @@ def analyze(input: URLRequest, background: BackgroundTasks, job: str | None = No
 
 
 @app.get("/api/documents")
-def documents():
-    return storage.summaries()
+def documents(request: Request):
+    _, owner, store = request_actor(request)
+    return store.summaries(owner=owner)
 
 class RenameDocument(BaseModel):
     title: str = Field(max_length=200)
 
 
 @app.patch("/api/documents/{document_id}")
-def rename_document(document_id: str, payload: RenameDocument):
+def rename_document(request: Request, document_id: str, payload: RenameDocument):
+    _, owner, store = request_actor(request)
     title = payload.title.strip()
     if not title or any(ord(character) < 32 for character in title):
         raise HTTPException(422, "Enter a display name on one line.")
-    if not re.fullmatch(r"[a-f0-9]{32}", document_id) or not storage.rename(document_id, title):
+    if not re.fullmatch(r"[a-f0-9]{32}", document_id) or not store.rename(document_id, title, owner=owner):
         raise HTTPException(404, "Document not found.")
     return {"title": title}
 
 
 @app.delete("/api/documents/{document_id}", status_code=204)
-def delete_document(document_id: str):
+def delete_document(request: Request, document_id: str):
+    _, owner, store = request_actor(request)
     if not re.fullmatch(r"[a-f0-9]{32}", document_id):
         raise HTTPException(404, "Document not found.")
-    storage.delete(document_id)
+    store.delete(document_id, owner=owner)
     return Response(status_code=204)
 
 
 @app.get("/api/outline/{document_id}")
-def get_outline(document_id: str):
-    return outline(require(document_id))
+def get_outline(request: Request, document_id: str):
+    _, owner, store = request_actor(request)
+    return outline(require(document_id, owner=owner, store=store))
 
 
 @app.get("/api/source/{document_id}")
-def original(document_id: str):
-    doc = require(document_id, source=True)
+def original(request: Request, document_id: str):
+    _, owner, store = request_actor(request)
+    doc = require(document_id, source=True, owner=owner, store=store)
     if doc.kind != "pdf" or not doc.original:
         raise HTTPException(404, "No original PDF is stored.")
     return Response(doc.original, media_type="application/pdf",
@@ -312,8 +349,9 @@ def original(document_id: str):
 
 
 @app.get("/api/docx/{document_id}")
-def docx_source(document_id: str):
-    doc = require(document_id, source=True)
+def docx_source(request: Request, document_id: str):
+    _, owner, store = request_actor(request)
+    doc = require(document_id, source=True, owner=owner, store=store)
     if not doc.original or doc.kind != "document" or not doc.title.lower().endswith(".docx"):
         raise HTTPException(404, "Re-upload the DOCX to open the original document.")
     return Response(doc.original, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -321,8 +359,9 @@ def docx_source(document_id: str):
 
 
 @app.get("/api/preview/{document_id}")
-def preview(document_id: str):
-    doc = require(document_id, source=True)
+def preview(request: Request, document_id: str):
+    _, owner, store = request_actor(request)
+    doc = require(document_id, source=True, owner=owner, store=store)
     if not doc.original:
         raise HTTPException(404, "This import has no saved source. Re-import the file or URL to enable the reader.")
     filename = "source.html" if doc.kind == "web" else doc.title
@@ -330,15 +369,17 @@ def preview(document_id: str):
 
 
 @app.get("/api/section/{document_id}/{node_id}")
-def section(document_id: str, node_id: str):
-    doc = require(document_id, source=False)
+def section(request: Request, document_id: str, node_id: str):
+    _, owner, store = request_actor(request)
+    doc = require(document_id, source=False, owner=owner, store=store)
     row = doc.passages[node_index(doc, node_id)]
     return {"section": row, "breadcrumb": [doc.title, row["sourceLocation"]]}
 
 
 @app.get("/api/section/{document_id}/{node_id}/context")
-def context(document_id: str, node_id: str):
-    doc = require(document_id, source=False)
+def context(request: Request, document_id: str, node_id: str):
+    _, owner, store = request_actor(request)
+    doc = require(document_id, source=False, owner=owner, store=store)
     current = node_index(doc, node_id)
     related = []
     for edge in sorted(doc.edges, key=lambda edge: edge["weight"]):
@@ -354,8 +395,9 @@ def context(document_id: str, node_id: str):
 
 
 @app.get("/api/graph/{document_id}")
-def get_graph(document_id: str):
-    doc = require(document_id, source=False)
+def get_graph(request: Request, document_id: str):
+    _, owner, store = request_actor(request)
+    doc = require(document_id, source=False, owner=owner, store=store)
     return {"nodes": [{"id": row["id"], "title": row["title"], "concepts": doc.concepts[i],
                        "sourceLocation": row["sourceLocation"]} for i, row in enumerate(doc.passages)],
             "edges": [{**edge, "source": doc.passages[edge["source"]]["id"],
@@ -371,13 +413,13 @@ class Query(BaseModel):
     searchMode: str = "hybrid"
 
 
-def search_values(doc, query, mode, current):
+def search_values(doc, query, mode, current, owner=None, store=storage):
     if mode == "keyword":
         return rank(doc.passages, doc.concepts, query, mode)
     try:
         if not isinstance(doc.vectors, dict) or doc.vectors.get("version") != 2:
             vectors = {"version": 2, "values": embeddings([passage_text(row) for row in doc.passages])}
-            storage.save_vectors(doc.id, vectors)
+            store.save_vectors(doc.id, vectors, owner=owner)
             doc.vectors = vectors
         query_vector, = embeddings([query])
     except Exception as error:
@@ -385,20 +427,21 @@ def search_values(doc, query, mode, current):
     return rank(doc.passages, doc.concepts, query, mode, doc.vectors["values"], query_vector, current)
 
 
-def load_document(document_id):
-    return require(document_id)
+def load_document(document_id, owner=None, store=storage):
+    return require(document_id, owner=owner, store=store)
 
 
 @app.post("/api/search")
-def search(input: Query):
-    doc = load_document(input.documentId)
+def search(request: Request, input: Query):
+    _, owner, store = request_actor(request)
+    doc = load_document(input.documentId, owner=owner, store=store)
     query = input.query.strip()
     if not query or input.searchMode not in {"hybrid", "semantic", "keyword"}:
         raise HTTPException(422, "Enter a query and select a valid search mode.")
     current = node_index(doc, input.currentNodeId) if input.currentNodeId else None
     goal = (input.goal or "").strip()
-    hits = search_values(doc, query, input.searchMode, current)
-    goal_hits = search_values(doc, goal, input.searchMode, current) if goal and goal != query else hits
+    hits = search_values(doc, query, input.searchMode, current, owner=owner, store=store)
+    goal_hits = search_values(doc, goal, input.searchMode, current, owner=owner, store=store) if goal and goal != query else hits
     rows, results = doc.passages, []
     for i, score, semantic, keyword in hits[:input.topK]:
         row = rows[i]
@@ -431,8 +474,9 @@ class Evaluation(BaseModel):
 
 
 @app.post("/api/evaluate")
-def evaluate(input: Evaluation):
-    doc = load_document(input.documentId)
+def evaluate(request: Request, input: Evaluation):
+    _, owner, store = request_actor(request)
+    doc = load_document(input.documentId, owner=owner, store=store)
     relevant = {node_index(doc, node) for node in input.relevantNodeIds}
     start = node_index(doc, input.currentNodeId) if input.currentNodeId else 0
     output = {}
@@ -462,7 +506,8 @@ class AssistantRequest(BaseModel):
 
 
 @app.post("/api/assistant")
-def assistant(input: AssistantRequest):
+def assistant(request: Request, input: AssistantRequest):
+    _, owner, store = request_actor(request)
     from json import dumps, loads
     import logging
     from urllib.error import HTTPError
@@ -476,7 +521,7 @@ def assistant(input: AssistantRequest):
         sources = []
         for index, (document_id, passage_id) in enumerate(refs, start=1):
             if document_id not in documents:
-                documents[document_id] = load_document(document_id)
+                documents[document_id] = load_document(document_id, owner=owner, store=store)
             doc = documents[document_id]
             row = doc.passages[node_index(doc, passage_id)]
             sources.append({"id": str(index), "documentId": document_id, "passageId": passage_id,
@@ -484,7 +529,7 @@ def assistant(input: AssistantRequest):
     else:
         if not input.documentId or not input.passageIds:
             raise HTTPException(422, "Provide a document and passages.")
-        doc = load_document(input.documentId)
+        doc = load_document(input.documentId, owner=owner, store=store)
         ids = list(dict.fromkeys(input.passageIds))
         rows = [doc.passages[node_index(doc, node)] for node in ids]
         sources = [{"id": row["id"], "location": row["sourceLocation"], "text": row["content"][:1500]}

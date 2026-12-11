@@ -110,6 +110,7 @@ export function HomePage({
   const [showAll, setShowAll] = useState(false);
   const [spaceOrder, setSpaceOrder] = useState("newest");
   const [history, setHistory] = useState<string[]>(() => {
+    if (api.getGuestSessionId?.()) return [];
     try {
       const ids: unknown = JSON.parse(
         localStorage.getItem("folio.reader.history") || "[]",

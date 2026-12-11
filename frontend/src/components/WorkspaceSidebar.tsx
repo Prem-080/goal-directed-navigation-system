@@ -1,5 +1,6 @@
 import { SidebarToggle } from "./SidebarToggle";
 import { WorkspaceAccount } from "./WorkspaceAccount";
+import { useWorkspaceAuth } from "./WorkspaceAuth";
 import { ControlIcon } from "./ControlIcon";
 import { DocumentMenuAction, type DocumentAction } from "./OverflowMenu";
 import { useEffect, useRef, useState } from "react";
@@ -66,6 +67,8 @@ export function WorkspaceSidebar({
   loadingDocuments = false,
   onDocumentAction,
 }: Props) {
+  const { status } = useWorkspaceAuth();
+  const isGuest = status?.mode === "google" && !status?.user;
   const dialog = useRef<HTMLDialogElement>(null);
   const prompt = useRef<InstallPrompt>();
   const [canInstall, setCanInstall] = useState(false);
@@ -115,6 +118,46 @@ export function WorkspaceSidebar({
     } catch {
       setError("The extension download failed. Please try again.");
     }
+  }
+
+  if (isGuest) {
+    return (
+      <aside
+        aria-label="Workspace"
+        className={`group/workspace-sidebar flex flex-col justify-between p-4 ${className}`}
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <Link
+              to="/"
+              onClick={onNavigate}
+              className="flex items-center gap-2 font-semibold text-neutral-900"
+            >
+              <img src="/assets/folio.svg" alt="" className="size-6" />
+              <span>Folio</span>
+            </Link>
+            {collapsible && <SidebarToggle open onClick={onClose} />}
+          </div>
+          <div className="space-y-2 pt-2 text-sm text-neutral-600">
+            <p className="font-semibold text-neutral-900">Welcome to Folio</p>
+            <p>
+              Upload a PDF to run semantic search and navigate passages
+              instantly.
+            </p>
+            <p>
+              Guest uploads stay in memory for this session only and are cleared
+              when you refresh.
+            </p>
+          </div>
+        </div>
+        <a
+          href={`/api/auth/google?next=${encodeURIComponent(returnTo || "/")}`}
+          className="flex min-h-11 w-full items-center justify-center rounded-xl bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800"
+        >
+          Sign in
+        </a>
+      </aside>
+    );
   }
 
   return (

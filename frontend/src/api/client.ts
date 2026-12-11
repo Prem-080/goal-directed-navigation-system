@@ -9,6 +9,20 @@ import type {
 
 const BASE_URL = "/api";
 
+let guestSessionId: string | null = null;
+
+export function setGuestSessionId(id: string | null) {
+  guestSessionId = id;
+}
+
+export function getGuestSessionId(): string | null {
+  return guestSessionId;
+}
+
+function guestHeaders(): Record<string, string> {
+  return guestSessionId ? { "X-Guest-Session": guestSessionId } : {};
+}
+
 class ApiError extends Error {
   constructor(
     public status: number,
@@ -33,10 +47,12 @@ async function errorDetail(response: Response) {
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const url = `${BASE_URL}${path}`;
   const response = await fetch(url, {
+    ...options,
     headers: {
       "Content-Type": "application/json",
+      ...guestHeaders(),
+      ...(options?.headers || {}),
     },
-    ...options,
   });
 
   if (!response.ok) {
@@ -50,6 +66,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 async function upload<T>(path: string, file: File): Promise<T> {
   const response = await fetch(`${BASE_URL}${path}`, {
     method: "POST",
+    headers: guestHeaders(),
     body: (() => {
       const data = new FormData();
       data.append("file", file);
@@ -96,6 +113,7 @@ async function track<T>(
 type SpaceSnapshot = { revision: number; spaces: Space[] };
 
 export const api = {
+  getGuestSessionId,
   getSpaces: () => request<SpaceSnapshot>("/spaces", { cache: "no-store" }),
   saveSpaces: (
     revision: number,
@@ -186,7 +204,7 @@ export const api = {
   async deleteDocument(documentId: string): Promise<void> {
     const response = await fetch(
       BASE_URL + "/documents/" + encodeURIComponent(documentId),
-      { method: "DELETE" },
+      { method: "DELETE", headers: guestHeaders() },
     );
     if (!response.ok)
       throw new ApiError(response.status, await errorDetail(response));

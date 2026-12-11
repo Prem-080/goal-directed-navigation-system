@@ -456,21 +456,27 @@ function ReaderWorkspace() {
       })
       .catch(() => {});
     if (documentId) {
-      try {
-        const saved: unknown = JSON.parse(
-          localStorage.getItem("folio.reader.history") || "[]",
+      if (api.getGuestSessionId?.()) {
+        setHistory((prev) =>
+          [documentId, ...prev.filter((id) => id !== documentId)].slice(0, 30),
         );
-        const recent = Array.isArray(saved)
-          ? saved.filter((id): id is string => typeof id === "string")
-          : [];
-        const next = [
-          documentId,
-          ...recent.filter((id) => id !== documentId),
-        ].slice(0, 30);
-        setHistory(next);
-        localStorage.setItem("folio.reader.history", JSON.stringify(next));
-      } catch {
-        setHistory([documentId]);
+      } else {
+        try {
+          const saved: unknown = JSON.parse(
+            localStorage.getItem("folio.reader.history") || "[]",
+          );
+          const recent = Array.isArray(saved)
+            ? saved.filter((id): id is string => typeof id === "string")
+            : [];
+          const next = [
+            documentId,
+            ...recent.filter((id) => id !== documentId),
+          ].slice(0, 30);
+          setHistory(next);
+          localStorage.setItem("folio.reader.history", JSON.stringify(next));
+        } catch {
+          setHistory([documentId]);
+        }
       }
     }
     return () => {

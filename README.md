@@ -20,6 +20,13 @@ npm --prefix frontend run build
 python -m uvicorn backend.main:app
 ```
 
+development style run
+
+```sh
+npm --prefix frontend run dev
+uvicorn backend.main:app --port 5000
+```
+
 Open http://127.0.0.1:8000. The backend serves the built React application and the API. To edit the React frontend with hot reload, keep FastAPI running and use `npm --prefix frontend run dev`. FastAPI's endpoint documentation is at http://127.0.0.1:8000/docs.
 
 Optional entity extraction uses spaCy's English model. Install it with `python -m spacy download en_core_web_sm`. If it is absent, concept labels come from frequent terms in each passage.

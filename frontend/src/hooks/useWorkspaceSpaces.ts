@@ -20,12 +20,15 @@ export function useWorkspaceSpaces() {
       try {
         let remote = await api.getSpaces();
         if (!active) return;
+        const isGuest = status?.mode !== "workspace" && !status?.user;
         const marker = "folio.workspace.spaces.imported";
         let legacy: Space[] = [];
-        try {
-          if (!localStorage.getItem(marker)) legacy = loadSpaces();
-        } catch {
-          // The account database still works when browser storage is unavailable.
+        if (!isGuest) {
+          try {
+            if (!localStorage.getItem(marker)) legacy = loadSpaces();
+          } catch {
+            // The account database still works when browser storage is unavailable.
+          }
         }
         if (legacy.length) {
           try {

@@ -1,4 +1,5 @@
-"""Optional Google sign-in for the existing owner-managed workspace."""
+"""Multi-user Google sign-in and session management."""
+from datetime import datetime, timezone
 import hashlib
 import hmac
 import os
@@ -18,8 +19,8 @@ COOKIE = "__Host-folio-session"
 CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
 PROXY_KEY = os.getenv("FOLIO_PROXY_KEY", "")
-ALLOWED = {email.strip().casefold() for email in os.getenv("FOLIO_GOOGLE_ALLOWED_EMAILS", "").split(",") if email.strip()}
-READY = bool(ENABLED and CLIENT_ID and CLIENT_SECRET and len(PROXY_KEY) >= 24 and ALLOWED)
+OWNER_EMAIL = os.getenv("FOLIO_OWNER_EMAIL", "").strip().casefold()
+READY = bool(ENABLED and CLIENT_ID and CLIENT_SECRET and len(PROXY_KEY) >= 24)
 oauth = OAuth()
 if READY:
     oauth.register(
@@ -43,7 +44,7 @@ def identity(request):
     if not READY:
         return None
     user = request.session.get("user")
-    return user if isinstance(user, dict) and user.get("email") in ALLOWED else None
+    return user if isinstance(user, dict) and user.get("sub") and user.get("email") else None
 
 
 def require_request_token(request, supplied):
@@ -95,12 +96,19 @@ async def callback(request: Request):
     except (HTTPError, OAuthError, ValueError):
         return RedirectResponse("/login?auth=failed", status_code=303)
     email = str(claims.get("email", "")).strip().casefold()
-    if claims.get("email_verified") is not True or not claims.get("sub") or email not in ALLOWED:
+    sub = str(claims.get("sub", "")).strip()
+    if claims.get("email_verified") is not True or not sub or not email:
         request.session.clear()
         return RedirectResponse("/login?auth=denied", status_code=303)
+    name = str(claims.get("name") or email)[:100]
+    storage = getattr(request.app.state, "storage", None)
+    if storage is not None:
+        storage.upsert_google_user(sub=sub, email=email, name=name, created_at=datetime.now(timezone.utc).isoformat())
+        if OWNER_EMAIL and email == OWNER_EMAIL:
+            storage.migrate_legacy_owner(owner_sub=sub, owner_email=email)
     next = request.session.pop("return_to", "/")
     request.session.clear()
-    request.session["user"] = {"email": email, "name": str(claims.get("name") or email)[:100]}
+    request.session["user"] = {"sub": sub, "email": email, "name": name}
     request.session["request_token"] = token_urlsafe(32)
     return RedirectResponse(next, status_code=303)
 
