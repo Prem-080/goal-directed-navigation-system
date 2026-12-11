@@ -213,7 +213,7 @@ function InsightsPanel({
                     {b}
                   </span>
                   {i < arr.length - 1 && (
-                    <span className="text-neutral-300">›</span>
+                    <ControlIcon name="right" size={12} className="text-neutral-500" />
                   )}
                 </span>
               ))}
@@ -911,20 +911,7 @@ function ReaderWorkspace() {
                         className="flex items-center gap-1.5 rounded-lg border border-[#EAEAE8] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111111] shadow-sm hover:border-primary-300 hover:text-primary-600 transition-colors"
                       >
                         Open Original
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 12 12"
-                          fill="none"
-                        >
-                          <path
-                            d="M2.5 9.5L9.5 2.5M9.5 2.5H4.5M9.5 2.5V7.5"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
+                        <ControlIcon name="external" size={14} />
                       </a>
                     )}
                   </div>

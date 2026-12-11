@@ -82,3 +82,51 @@ body {
     cursor: not-allowed;
   }
 }
+
+:root[data-folio-dark] {
+  color-scheme: dark;
+  --color-neutral-bg: #171923;
+  --color-neutral-50: #171923;
+  --color-neutral-100: #1e212e;
+  --color-neutral-200: #363a4b;
+  --color-neutral-300: #51576a;
+  --color-neutral-400: #9199ac;
+  --color-neutral-500: #a5aec1;
+  --color-neutral-600: #b8c1d4;
+  --color-neutral-700: #d0d7e4;
+  --color-neutral-800: #e3e8f2;
+  --color-neutral-900: #f2f4fa;
+  --color-indigo-50: #252946;
+  --color-indigo-100: #30365b;
+  --color-indigo-200: #444d80;
+  --color-indigo-700: #a9b3ff;
+  --color-indigo-800: #c0c8ff;
+  --color-indigo-950: #edf0ff;
+  --color-primary-50: #22264a;
+  --color-primary-100: #2d345d;
+  --color-primary-700: #b7c0ff;
+}
+
+[data-folio-dark] :is(.bg-white, .aria-pressed\:bg-white[aria-pressed="true"]) {
+  background-color: #232635;
+}
+
+[data-folio-dark] :is(.bg-indigo-700, .bg-indigo-800) {
+  background-color: #4338ca;
+}
+
+[data-folio-dark] :is(.bg-white\/90, .bg-white\/95) {
+  background-color: rgb(35 38 53 / 95%);
+}
+
+[data-folio-dark] :is(.text-\[\#111111\], .text-\[\#6B6B67\]) {
+  color: var(--color-neutral-700);
+}
+
+[data-folio-dark] .border-\[\#EAEAE8\] {
+  border-color: var(--color-neutral-200);
+}
+
+[data-folio-dark] :is(.bg-\[\#F7F7F5\], .bg-\[\#EAEAE8\]) {
+  background-color: var(--color-neutral-100);
+}

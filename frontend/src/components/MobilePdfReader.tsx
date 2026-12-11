@@ -319,7 +319,7 @@ export function PdfReader({
           disabled={!pdf || currentPage <= 1}
           onClick={() => jump(currentPage - 1)}
         >
-          Previous
+          <ControlIcon name="left" size={16} /> Previous
         </Button>
         <span className="text-sm">
           {pdf ? `${currentPage} / ${pdf.numPages}` : "PDF"}
@@ -330,7 +330,7 @@ export function PdfReader({
           disabled={!pdf || currentPage >= pdf.numPages}
           onClick={() => jump(currentPage + 1)}
         >
-          Next
+          Next <ControlIcon name="right" size={16} />
         </Button>
         <select
           aria-label="PDF reading mode"

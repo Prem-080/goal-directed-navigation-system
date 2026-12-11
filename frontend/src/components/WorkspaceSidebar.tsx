@@ -5,37 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { DocumentSummary } from "../types";
 
-const icons = {
-  add: "M12 5v14M5 12h14",
-  search: "m20 20-4-4m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
-  history: "M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z",
-  doc: "M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6",
-  space: "m12 3 8 4v10l-8 4-8-4V7zm0 8 8-4m-8 4L4 7m8 4v10",
-  feedback: "M20 4H4v13h4l4 4v-4h8zM8 9h8m-8 4h5",
-  guide:
-    "M6 3h13v18H7a3 3 0 0 1-3-3V6a3 3 0 0 1 2-3zm-2 15a3 3 0 0 1 3-3h12M8 7h7",
-  phone:
-    "M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3 14h2",
-  extension:
-    "M4 4h6a2 2 0 1 1 4 0h6v6a2 2 0 1 0 0 4v6h-6a2 2 0 1 0-4 0H4v-6a2 2 0 1 0 0-4z",
-};
-function Icon({ name }: { name: keyof typeof icons }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width="22"
-      height="22"
-      viewBox="0 0 24 24"
-      className="shrink-0 text-neutral-600"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={icons[name]} />
-    </svg>
-  );
+function Icon({ name }: { name: "add" | "search" | "history" | "doc" | "space" | "feedback" | "guide" | "phone" | "extension" }) {
+  return <ControlIcon name={name === "add" ? "plus" : name} size={21} className="text-neutral-600" />;
 }
 export function SidebarToggle({
   open,

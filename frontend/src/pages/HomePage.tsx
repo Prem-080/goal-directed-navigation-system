@@ -103,7 +103,7 @@ export function HomePage({
   const [kind, setKind] = useState("all");
   const [showAll, setShowAll] = useState(false);
   const [spaceOrder, setSpaceOrder] = useState("newest");
-  const [history] = useState<string[]>(() => {
+  const [history, setHistory] = useState<string[]>(() => {
     try {
       const ids: unknown = JSON.parse(
         localStorage.getItem("folio.reader.history") || "[]",
@@ -115,6 +115,11 @@ export function HomePage({
       return [];
     }
   });
+  useEffect(() => {
+    const clearHistory = () => setHistory([]);
+    window.addEventListener("folio:history-cleared", clearHistory);
+    return () => window.removeEventListener("folio:history-cleared", clearHistory);
+  }, []);
   const selectedSpace = spaces.find(
     (space) => space.id === params.get("space"),
   );
@@ -448,19 +453,7 @@ export function HomePage({
               ?.click();
           }}
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            width="21"
-            height="21"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            className="shrink-0 text-neutral-500"
-          >
-            <circle cx="10.5" cy="10.5" r="6.5" />
-            <path d="m16 16 4 4" />
-          </svg>
+          <ControlIcon name="search" size={21} className="text-neutral-500" />
           <input
             aria-label="Search titles and Spaces"
             type="search"
@@ -516,24 +509,7 @@ export function HomePage({
                 onClick={() => searchDialog.current?.close()}
                 className="flex min-h-11 items-center gap-3 rounded-lg px-2.5 py-2 text-sm outline-none hover:bg-neutral-100 focus-visible:bg-indigo-50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-indigo-300"
               >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  width="20"
-                  height="20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.65"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0 text-neutral-500"
-                >
-                  {doc.sourceType === "web" ? (
-                    <path d="M13 5h6v6m0-6-9 9m8-1v6H5V6h6" />
-                  ) : (
-                    <path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6" />
-                  )}
-                </svg>
+                <ControlIcon name={doc.sourceType === "web" ? "external" : "doc"} size={20} className="text-neutral-500" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">
                     {doc.title}
@@ -574,19 +550,7 @@ export function HomePage({
                   onClick={() => searchDialog.current?.close()}
                   className="flex min-h-11 items-center gap-3 rounded-lg px-2.5 py-2 text-sm outline-none hover:bg-neutral-100 focus-visible:bg-indigo-50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-indigo-300"
                 >
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    width="20"
-                    height="20"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.65"
-                    strokeLinejoin="round"
-                    className="shrink-0 text-indigo-700"
-                  >
-                    <path d="m12 3 8 4v10l-8 4-8-4V7zm0 8 8-4m-8 4L4 7m8 4v10" />
-                  </svg>
+                  <ControlIcon name="space" size={20} className="text-indigo-700" />
                   <span className="min-w-0 flex-1 truncate font-medium">
                     {space.name}
                   </span>

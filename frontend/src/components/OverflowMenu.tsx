@@ -111,19 +111,7 @@ export function DocumentMenuAction({
         <path d={actionPaths[action]} />
       </svg>
       <span className="flex-1">{label}</span>
-      {action === "move" && (
-        <svg
-          aria-hidden="true"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-        >
-          <path d="m9 6 6 6-6 6" />
-        </svg>
-      )}
+      {action === "move" && <ControlIcon name="right" size={16} />}
     </button>
   );
 }
