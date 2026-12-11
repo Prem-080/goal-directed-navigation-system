@@ -1,13 +1,13 @@
 import { getGuestSessionId, guestHeaders } from "../api/client";
 import { ReaderSkeleton } from "./PageSkeleton";
-import { ControlIcon } from "./ControlIcon";
-import { OverflowMenu, menuItemClass } from "./OverflowMenu";
+import { ReaderToolbar } from "./ReaderToolbar";
+import { menuItemClass } from "./OverflowMenu";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
-import { Button } from "./Button";
 
-const zoomPresets = [50, 75, 100, 125, 150, 200, 300];
+
+
 const clampZoom = (percent: number) =>
   Math.min(300, Math.max(25, Math.round(percent)));
 function pageScale(
@@ -314,107 +314,17 @@ export function PdfReader({
       ref={readerFrame}
       className="flex h-full min-h-0 flex-col bg-neutral-100"
     >
-      <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-neutral-200 bg-white px-2 py-1.5">
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!pdf || currentPage <= 1}
-          onClick={() => jump(currentPage - 1)}
-        >
-          <ControlIcon name="left" size={16} /> Previous
-        </Button>
-        <span className="text-sm">
-          {pdf ? `${currentPage} / ${pdf.numPages}` : "PDF"}
-        </span>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!pdf || currentPage >= pdf.numPages}
-          onClick={() => jump(currentPage + 1)}
-        >
-          Next <ControlIcon name="right" size={16} />
-        </Button>
-        <select
-          aria-label="PDF reading mode"
-          value={layout}
-          onChange={(event) => {
-            const next = event.target.value;
-            setLayout(next);
-            requestAnimationFrame(() => {
-              if (next === "continuous")
-                viewport
-                  ?.querySelector(`[data-pdf-page="${currentPage}"]`)
-                  ?.scrollIntoView({ block: "start" });
-              else viewport?.scrollTo(0, 0);
-            });
-          }}
-          className="min-h-9 rounded-lg border border-neutral-200 bg-white px-2 text-sm"
-        >
-          <option value="continuous">Continuous</option>
-          <option value="single">Single page</option>
-        </select>
-        <OverflowMenu
-          label="PDF zoom"
-          trigger={
-            <>
-              <span>
-                {zoom === "width"
-                  ? "Fit width"
-                  : zoom === "page"
-                    ? "Fit page"
-                    : `${zoom}%`}
-              </span>
-              <ControlIcon name="chevron" size={15} />
-            </>
-          }
-        >
-          <div className="mb-1 flex items-center gap-1 border-b border-neutral-200 px-2 py-1 text-sm">
-            <span className="mr-auto tabular-nums" aria-label="Current zoom">
-              {zoomPercent || 100}%
-            </span>
-            <button
-              data-keep-open
-              type="button"
-              aria-label="Zoom out"
-              disabled={!pdf || zoomPercent <= 25}
-              onClick={() => changeZoom(String(clampZoom(zoomPercent - 10)))}
-              className="grid size-8 place-items-center rounded-lg border border-neutral-200 disabled:opacity-40"
-            >
-              <ControlIcon name="minus" size={16} />
-            </button>
-            <button
-              data-keep-open
-              type="button"
-              aria-label="Zoom in"
-              disabled={!pdf || zoomPercent >= 300}
-              onClick={() => changeZoom(String(clampZoom(zoomPercent + 10)))}
-              className="grid size-8 place-items-center rounded-lg border border-neutral-200 disabled:opacity-40"
-            >
-              <ControlIcon name="plus" size={16} />
-            </button>
-          </div>
-          {[
-            ["width", "Fit width"],
-            ["page", "Fit page"],
-            ...zoomPresets.map((value) => [String(value), `${value}%`]),
-          ].map(([value, label]) => (
-            <button
-              type="button"
-              key={value}
-              aria-pressed={zoom === value}
-              disabled={!pdf}
-              onClick={() => changeZoom(value)}
-              className={
-                menuItemClass +
-                " aria-pressed:bg-indigo-50 aria-pressed:font-semibold disabled:opacity-50"
-              }
-            >
-              {label}
-            </button>
-          ))}
-        </OverflowMenu>
-        <div className="ml-auto">
-          <OverflowMenu label="PDF viewer options">
+      <ReaderToolbar format="PDF" pageCount={pdf?.numPages ?? 0} currentPage={currentPage}
+        jump={jump} zoom={zoom} zoomPercent={zoomPercent} changeZoom={changeZoom}
+        layout={layout} setLayout={(next) => {
+          setLayout(next);
+          requestAnimationFrame(() => {
+            if (next === "continuous")
+              viewport?.querySelector(`[data-pdf-page="${currentPage}"]`)?.scrollIntoView({ block: "start" });
+            else viewport?.scrollTo(0, 0);
+          });
+        }}>
+
             <button type="button" className={menuItemClass} onClick={onSearch}>
               Search document
             </button>
@@ -463,9 +373,7 @@ export function PdfReader({
                 Toggle fullscreen
               </button>
             )}
-          </OverflowMenu>
-        </div>
-      </div>
+                </ReaderToolbar>
       {controlNotice && (
         <p role="status" className="bg-white px-3 py-1 text-xs">
           {controlNotice}

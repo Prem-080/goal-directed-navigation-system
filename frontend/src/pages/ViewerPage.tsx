@@ -885,7 +885,7 @@ function ReaderWorkspace() {
                   mobilePane === "source" ? "block" : "hidden",
                 )}
               >
-                {!isPdf && (
+                {!isPdf && !isDocx && (
                   <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between border-b border-[#EAEAE8] bg-white/90 px-3 backdrop-blur-md md:px-6">
                     <div className="min-w-0 flex items-center gap-3">
                       <span className="text-[13px] font-medium text-[#6B6B67]">
@@ -904,15 +904,6 @@ function ReaderWorkspace() {
                         </>
                       )}
                     </div>
-                    {!isGuest && isDocx && (
-                      <a
-                        href={"/api/docx/" + documentId}
-                        download={outline.originalTitle || outline.title}
-                        className="text-sm underline"
-                      >
-                        Download original
-                      </a>
-                    )}
                     {!isPdf && !isUploadedDocument && (
                       <a
                         href={outline.url}
@@ -968,6 +959,8 @@ function ReaderWorkspace() {
                     documentId={documentId}
                     title={outline.title}
                     passage={activeResult}
+                    filename={outline.originalTitle || outline.title}
+                    onSearch={() => { setTool("search"); setMobilePane("tools"); }}
                   />
                 ) : (
                   <SourceReader

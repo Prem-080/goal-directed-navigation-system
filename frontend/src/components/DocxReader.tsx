@@ -1,3 +1,6 @@
+import { ReaderToolbar } from "./ReaderToolbar";
+import { menuItemClass } from "./OverflowMenu";
+import { getGuestSessionId } from "../api/client";
 import { guestHeaders } from "../api/client";
 import { preloadedSource } from "../api/preload";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -12,21 +15,39 @@ export function DocxReader({
   documentId,
   title,
   passage,
+  onSearch,
+  filename,
 }: {
   documentId: string;
   title: string;
+  filename: string;
+  onSearch: () => void;
   passage?: { content: string; sourceLocation: string | null } | null;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
-  const [zoom, setZoom] = useState("fit");
+  const [zoom, setZoom] = useState("width");
   const [page, setPage] = useState(1);
   const pages = useRef<HTMLElement[]>([]);
   const [pageCount, setPageCount] = useState(0);
-  const goTo = (number: number) =>
-    pages.current[number - 1]?.scrollIntoView({ block: "start" });
+  const reader = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState<"continuous" | "single">("continuous");
+  const [dark, setDark] = useState(false);
+  const [zoomPercent, setZoomPercent] = useState(100);
+  const [notice, setNotice] = useState("");
+  const goTo = (number: number) => {
+    if (!pages.current[number - 1]) return;
+    setPage(number);
+    if (layout === "single") frame.current?.contentWindow?.scrollTo(0, 0);
+    else pages.current[number - 1].scrollIntoView({ block: "start" });
+  };
+  useEffect(() => {
+    pages.current.forEach((item, index) => {
+      item.style.display = layout === "single" && index !== page - 1 ? "none" : "";
+    });
+  }, [loaded, layout, page]);
 
   useEffect(() => {
     const iframe = frame.current;
@@ -39,6 +60,7 @@ export function DocxReader({
     pages.current = renderedPages;
     setPageCount(renderedPages.length);
     const updatePage = () => {
+      if (layout === "single") return;
       const viewport = doc.documentElement.clientHeight;
       const index = renderedPages.findIndex(
         (item) => item.getBoundingClientRect().bottom > viewport * 0.2,
@@ -50,11 +72,12 @@ export function DocxReader({
       const before = current?.getBoundingClientRect().top ?? 0;
       const width =
         Math.max(1, ...renderedPages.map((item) => item.offsetWidth)) + 32;
-      wrapper.style.zoom = String(
-        zoom === "fit"
-          ? Math.min(1, doc.documentElement.clientWidth / width)
-          : Number(zoom) / 100,
-      );
+      const fitWidth = Math.max(1, doc.documentElement.clientWidth - 32) / Math.max(1, width - 32);
+      const height = Math.max(1, ...renderedPages.map((item) => item.offsetHeight));
+      const fitHeight = Math.max(1, doc.documentElement.clientHeight - 32) / height;
+      const scale = zoom === "width" ? fitWidth : zoom === "page" ? Math.min(fitWidth, fitHeight) : Number(zoom) / 100;
+      wrapper.style.zoom = String(scale);
+      setZoomPercent(Math.round(scale * 100));
       if (current)
         iframe.contentWindow?.scrollBy(
           0,
@@ -63,7 +86,7 @@ export function DocxReader({
       updatePage();
     };
     wrapper.style.padding = "16px";
-    wrapper.style.background = "#e5e7eb";
+    wrapper.style.background = dark ? "#171717" : "#e5e7eb";
     wrapper.style.alignItems = "safe center";
     const observer = new ResizeObserver(resize);
     observer.observe(iframe);
@@ -73,7 +96,7 @@ export function DocxReader({
       observer.disconnect();
       doc.removeEventListener("scroll", updatePage);
     };
-  }, [loaded, zoom]);
+  }, [loaded, zoom, layout, dark]);
 
   const pageRef = useRef(page);
   pageRef.current = page;
@@ -104,7 +127,9 @@ export function DocxReader({
         );
     }
     match?.setAttribute("data-active", "");
-    match?.scrollIntoView({ block: "center" });
+    const matchPage = pages.current.findIndex((item) => match && item.contains(match));
+    if (matchPage >= 0) setPage(matchPage + 1);
+    requestAnimationFrame(() => match?.scrollIntoView({ block: "center" }));
   }, [loaded, passage]);
   useEffect(jump, [jump]);
 
@@ -143,47 +168,22 @@ export function DocxReader({
   }, [ready, documentId]);
 
   return (
-    <div className="absolute inset-x-0 bottom-0 top-14 flex min-h-0 flex-col">
-      <div
-        aria-label="Word viewer controls"
-        className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-neutral-200 bg-neutral-100 px-2 py-2 text-sm text-neutral-900"
-      >
-        <button
-          type="button"
-          aria-label="Previous page"
-          disabled={!loaded || page <= 1}
-          onClick={() => goTo(page - 1)}
-          className="grid size-9 place-items-center rounded-lg hover:bg-neutral-200 disabled:opacity-40"
-        >
-          ‹
-        </button>
-        <span aria-live="polite">
-          {loaded && pageCount ? `${page} / ${pageCount}` : "–"}
-        </span>
-        <button
-          type="button"
-          aria-label="Next page"
-          disabled={!loaded || page >= pageCount}
-          onClick={() => goTo(page + 1)}
-          className="grid size-9 place-items-center rounded-lg hover:bg-neutral-200 disabled:opacity-40"
-        >
-          ›
-        </button>
-        <select
-          aria-label="Zoom"
-          disabled={!loaded}
-          value={zoom}
-          onChange={(event) => setZoom(event.target.value)}
-          className="h-9 rounded-lg border border-neutral-200 bg-neutral-50 px-2"
-        >
-          <option value="fit">Fit width</option>
-          {[50, 75, 100, 125, 150, 200].map((value) => (
-            <option key={value} value={value}>
-              {value}%
-            </option>
-          ))}
-        </select>
-      </div>
+    <div ref={reader} className="absolute inset-0 flex min-h-0 flex-col bg-neutral-100">
+      <ReaderToolbar format="Word" pageCount={pageCount} currentPage={page} jump={goTo}
+        layout={layout} setLayout={setLayout} zoom={zoom} zoomPercent={zoomPercent} changeZoom={setZoom}>
+        <button type="button" className={menuItemClass} onClick={onSearch}>Search document</button>
+        <button type="button" className={menuItemClass} onClick={() => setDark(!dark)}>{dark ? "Light backdrop" : "Dark backdrop"}</button>
+        {!getGuestSessionId() && (
+          <a href={"/api/docx/" + encodeURIComponent(documentId)} download={filename} className={menuItemClass}>Download Word document</a>
+        )}
+        {document.fullscreenEnabled && (
+          <button type="button" className={menuItemClass} onClick={() => {
+            const action = document.fullscreenElement ? document.exitFullscreen() : reader.current?.requestFullscreen();
+            void action?.catch(() => setNotice("Fullscreen could not be opened."));
+          }}>Toggle fullscreen</button>
+        )}
+      </ReaderToolbar>
+      {notice && <p role="status" className="px-3 py-1 text-xs">{notice}</p>}
       {!loaded && (
         <p className="absolute left-6 top-20 z-10 bg-white p-3" role="status">
           {error || "Opening Word document…"}
