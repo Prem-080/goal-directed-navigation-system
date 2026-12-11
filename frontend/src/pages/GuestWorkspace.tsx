@@ -57,7 +57,9 @@ export function GuestWorkspace() {
     </>
   );
   return (
-    <div className={`min-h-screen bg-white text-neutral-900 ${desktopSidebarOpen ? "lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" : ""}`}>
+    <div
+      className={`min-h-screen bg-white text-neutral-900 ${desktopSidebarOpen ? "lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" : ""}`}
+    >
       <aside
         id="guest-desktop-sidebar"
         className={`group/guest-sidebar relative hidden flex-col border-r border-neutral-200 bg-neutral-100 p-5 ${desktopSidebarOpen ? "lg:flex" : ""}`}
