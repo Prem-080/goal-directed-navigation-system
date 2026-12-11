@@ -23,7 +23,7 @@ export function WelcomePage() {
               to="/"
               className="rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-800"
             >
-              Start searching
+              Get started
             </Link>
           </div>
         </nav>
