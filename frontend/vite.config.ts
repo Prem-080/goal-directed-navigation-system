@@ -3,14 +3,8 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 
-
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(
-    mode,
-    fileURLToPath(new URL("../", import.meta.url)),
-    ""
-  );
-  
+  const env = loadEnv(mode, fileURLToPath(new URL("../", import.meta.url)), "");
 
   return {
     plugins: [react(), tailwindcss()],

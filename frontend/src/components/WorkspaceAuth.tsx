@@ -6,7 +6,10 @@ import { getGuestSessionId, setGuestSessionId } from "../api/client";
 import { PageSkeleton } from "./PageSkeleton";
 
 function createGuestSessionId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
     return crypto.randomUUID().replace(/-/g, "");
   }
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
