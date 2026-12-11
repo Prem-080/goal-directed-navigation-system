@@ -160,3 +160,25 @@ body {
     opacity: 0.55;
   }
 }
+
+:root[data-folio-dark] {
+  --folio-new-space-text: #ecdfce;
+  --folio-new-space-border: #655647;
+  --folio-new-space-surface: #282522;
+  --folio-new-space-hover: #332d28;
+}
+
+[data-folio-dark] .folio-new-space {
+  color: var(--folio-new-space-text);
+  border-color: var(--folio-new-space-border);
+  background-color: var(--folio-new-space-surface);
+}
+
+[data-folio-dark] .folio-new-space:hover,
+[data-folio-dark] .folio-new-space-icon {
+  background-color: var(--folio-new-space-hover);
+}
+
+[data-folio-dark] img[src="/assets/folio.svg"] {
+  content: url("/assets/folio-dark.svg");
+}

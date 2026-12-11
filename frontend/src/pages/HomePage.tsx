@@ -1120,13 +1120,13 @@ export function HomePage({
                         <button
                           type="button"
                           onClick={() => openSpaceEditor()}
-                          className="flex min-h-24 items-center gap-3 rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/50 p-4 text-left font-medium text-indigo-900 hover:bg-indigo-50"
+                          className="flex min-h-24 items-center gap-3 rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/50 p-4 text-left font-medium text-indigo-900 hover:bg-indigo-50 folio-new-space"
                         >
                           <span
                             aria-hidden="true"
-                            className="grid size-8 place-items-center rounded-full bg-indigo-100"
+                            className="folio-new-space-icon grid size-8 shrink-0 place-items-center rounded-full bg-indigo-100"
                           >
-                            +
+                            <ControlIcon name="plus" size={18} />
                           </span>{" "}
                           New space
                         </button>
