@@ -85,38 +85,38 @@ body {
 
 :root[data-folio-dark] {
   color-scheme: dark;
-  --color-neutral-bg: #171923;
-  --color-neutral-50: #171923;
-  --color-neutral-100: #1e212e;
-  --color-neutral-200: #363a4b;
-  --color-neutral-300: #51576a;
-  --color-neutral-400: #9199ac;
-  --color-neutral-500: #a5aec1;
-  --color-neutral-600: #b8c1d4;
-  --color-neutral-700: #d0d7e4;
-  --color-neutral-800: #e3e8f2;
-  --color-neutral-900: #f2f4fa;
-  --color-indigo-50: #252946;
-  --color-indigo-100: #30365b;
-  --color-indigo-200: #444d80;
-  --color-indigo-700: #a9b3ff;
-  --color-indigo-800: #c0c8ff;
-  --color-indigo-950: #edf0ff;
-  --color-primary-50: #22264a;
-  --color-primary-100: #2d345d;
-  --color-primary-700: #b7c0ff;
+  --color-neutral-bg: #181818;
+  --color-neutral-50: #181818;
+  --color-neutral-100: #202020;
+  --color-neutral-200: #363636;
+  --color-neutral-300: #505050;
+  --color-neutral-400: #969696;
+  --color-neutral-500: #ababab;
+  --color-neutral-600: #bcbcbc;
+  --color-neutral-700: #d5d5d5;
+  --color-neutral-800: #e7e7e7;
+  --color-neutral-900: #f4f4f4;
+  --color-indigo-50: #29272e;
+  --color-indigo-100: #34303d;
+  --color-indigo-200: #534a62;
+  --color-indigo-700: #c3b4f4;
+  --color-indigo-800: #d4c6ff;
+  --color-indigo-950: #f5f2fa;
+  --color-primary-50: #292630;
+  --color-primary-100: #37313f;
+  --color-primary-700: #cdbdf9;
 }
 
 [data-folio-dark] :is(.bg-white, .aria-pressed\:bg-white[aria-pressed="true"]) {
-  background-color: #232635;
+  background-color: #232323;
 }
 
 [data-folio-dark] :is(.bg-indigo-700, .bg-indigo-800) {
-  background-color: #4338ca;
+  background-color: #6452ad;
 }
 
 [data-folio-dark] :is(.bg-white\/90, .bg-white\/95) {
-  background-color: rgb(35 38 53 / 95%);
+  background-color: rgb(35 35 35 / 95%);
 }
 
 [data-folio-dark] :is(.text-\[\#111111\], .text-\[\#6B6B67\]) {
@@ -129,4 +129,32 @@ body {
 
 [data-folio-dark] :is(.bg-\[\#F7F7F5\], .bg-\[\#EAEAE8\]) {
   background-color: var(--color-neutral-100);
+}
+
+[data-folio-dark] .bg-\[\#f8f9ff\] {
+  background-color: var(--color-neutral-50);
+}
+
+[data-folio-dark] :is(.bg-red-50, .bg-yellow-50, .bg-amber-50) {
+  background-color: #322820;
+}
+
+[data-folio-dark] :is(.text-red-700, .text-red-800, .text-red-900) {
+  color: #ffb4aa;
+}
+
+.folio-skeleton {
+  display: block;
+  border-radius: .625rem;
+  background-color: var(--color-neutral-200);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .folio-skeleton {
+    animation: folio-skeleton-pulse 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes folio-skeleton-pulse {
+  50% { opacity: .55; }
 }

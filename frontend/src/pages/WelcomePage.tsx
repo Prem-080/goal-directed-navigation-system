@@ -197,9 +197,9 @@ export function LoginPage() {
             </a>
           )}
           {!status && !failed && (
-            <p role="status" className="mt-7 text-sm text-neutral-600">
-              Checking workspace access…
-            </p>
+            <div role="status" aria-label="Checking workspace access" className="mt-7">
+              <span aria-hidden="true" className="folio-skeleton h-12 w-full" />
+            </div>
           )}
           {(error || failed || status?.mode === "unavailable") && (
             <p

@@ -1,10 +1,10 @@
+import { ReaderSkeleton } from "./PageSkeleton";
 import { ControlIcon } from "./ControlIcon";
 import { OverflowMenu, menuItemClass } from "./OverflowMenu";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { Button } from "./Button";
-import { LoadingSpinner } from "./LoadingSpinner";
 
 const zoomPresets = [50, 75, 100, 125, 150, 200, 300];
 const clampZoom = (percent: number) =>
@@ -505,8 +505,8 @@ export function PdfReader({
             />
           ))
         ) : (
-          <div className="flex justify-center p-4">
-            <LoadingSpinner label="Loading PDF…" />
+          <div className="mx-auto w-full max-w-3xl p-4">
+            <ReaderSkeleton label="Loading PDF" />
           </div>
         )}
       </div>

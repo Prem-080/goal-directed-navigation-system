@@ -1,10 +1,10 @@
+import { applyTheme, themeKey } from "../utils/theme";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ControlIcon } from "./ControlIcon";
 import { useWorkspaceAuth } from "./WorkspaceAuth";
 
 const profileKey = "folio.workspace.profile";
-const themeKey = "folio.workspace.theme";
 const historyKey = "folio.reader.history";
 const sections = [
   { label: "Account", icon: "account" },
@@ -57,11 +57,6 @@ export function WorkspaceAccount() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.toggleAttribute("data-folio-dark", dark);
-    return () => document.documentElement.removeAttribute("data-folio-dark");
-  }, [dark]);
-
-  useEffect(() => {
     function closeOutside(event: PointerEvent) {
       if (
         menu.current?.open &&
@@ -77,6 +72,7 @@ export function WorkspaceAccount() {
 
   function changeTheme(value: Theme) {
     setTheme(value);
+    applyTheme(value);
     try {
       localStorage.setItem(themeKey, value);
     } catch {

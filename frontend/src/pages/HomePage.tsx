@@ -23,7 +23,7 @@ import { Input } from "../components/Input";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { ErrorState } from "../components/ErrorState";
-import { LoadingSpinner } from "../components/LoadingSpinner";
+import { LoadingRows } from "../components/PageSkeleton";
 import { api } from "../api/client";
 import type { DocumentSummary } from "../types";
 
@@ -1252,9 +1252,7 @@ export function HomePage({
                     ))}
                   </div>
                 ) : (
-                  <div className="flex justify-center py-12">
-                    <LoadingSpinner label="Loading documents..." />
-                  </div>
+                  <LoadingRows label="Loading documents" cards />
                 )
               ) : visibleDocuments.length > 0 ? (
                 <div

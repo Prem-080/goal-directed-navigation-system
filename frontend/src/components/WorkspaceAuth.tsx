@@ -1,7 +1,10 @@
-import { GuestWorkspace } from "../pages/GuestWorkspace";
-import { createContext, useContext, useEffect, useState } from "react";
+import { lazy, createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
+
+import { PageSkeleton } from "./PageSkeleton";
+
+const GuestWorkspace = lazy(() => import("../pages/GuestWorkspace").then((module) => ({ default: module.GuestWorkspace })));
 
 type Status = {
   mode: "workspace" | "google" | "unavailable";
@@ -63,12 +66,7 @@ export function RequireWorkspace() {
         </button>
       </main>
     );
-  if (!status)
-    return (
-      <main role="status" className="p-8 text-center text-sm">
-        Checking workspace access…
-      </main>
-    );
+  if (!status) return <PageSkeleton />;
   if (status.mode !== "workspace" && !status.user) return <GuestWorkspace />;
   return <Outlet />;
 }

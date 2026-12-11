@@ -1,3 +1,4 @@
+import { LoadingRows } from "../components/PageSkeleton";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
@@ -10,6 +11,8 @@ import { MultiPdfTools, type PdfMatch } from "../components/MultiPdfTools";
 
 export function MultiPdfPage() {
   const [files, setFiles] = useState<File[]>([]);
+  const [loadingDocuments, setLoadingDocuments] = useState(true);
+  const [documentLoadFailed, setDocumentLoadFailed] = useState(false);
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -36,7 +39,12 @@ export function MultiPdfPage() {
             ];
           });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) setDocumentLoadFailed(true);
+      })
+      .finally(() => {
+        if (active) setLoadingDocuments(false);
+      });
     return () => {
       active = false;
     };
@@ -221,9 +229,9 @@ export function MultiPdfPage() {
                 {selected.length} selected
               </span>
             </legend>
-            {documents.length === 0 ? (
+            {loadingDocuments ? <LoadingRows label="Loading PDFs" /> : documents.length === 0 ? (
               <p className="mt-2 text-sm text-neutral-600">
-                Analyze files to add them to this list.
+                {documentLoadFailed ? "Could not load saved PDFs. Reload the page to try again." : "Analyze files to add them to this list."}
               </p>
             ) : (
               <div className="my-3 max-h-56 overflow-auto rounded-xl border border-neutral-200 p-1">
@@ -286,6 +294,7 @@ export function MultiPdfPage() {
             ))}
           </ul>
         )}
+        {busy && <LoadingRows label="Searching selected PDFs" />}
         {searched && !results.length && <p>No relevant passages found.</p>}
         {!!results.length && (
           <section className="space-y-3">

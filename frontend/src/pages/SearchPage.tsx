@@ -6,7 +6,7 @@ import { Button } from "../components/Button";
 import { SearchResultCard } from "../components/SearchResultCard";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
-import { LoadingSpinner } from "../components/LoadingSpinner";
+import { LoadingRows } from "../components/PageSkeleton";
 import { Badge } from "../components/Badge";
 import { Card } from "../components/Card";
 import { api } from "../api/client";
@@ -20,6 +20,7 @@ export function SearchPage() {
   const [outline, setOutline] = useState<DocumentOutline | undefined>(
     location.state?.outline,
   );
+  const [loadingOutline, setLoadingOutline] = useState(!outline && Boolean(documentId));
   const [query, setQuery] = useState("");
   const [goal, setGoal] = useState("");
   const [searchMode, setSearchMode] = useState<
@@ -48,6 +49,8 @@ export function SearchPage() {
       setOutline(fetched);
     } catch {
       // Outline unavailable — search still works
+    } finally {
+      setLoadingOutline(false);
     }
   }, [documentId, outline]);
 
@@ -105,6 +108,11 @@ export function SearchPage() {
   return (
     <div className="space-y-8">
       <div className="space-y-2">
+        {loadingOutline && (
+          <div role="status" aria-label="Loading document details">
+            <span aria-hidden="true" className="folio-skeleton h-4 w-52 max-w-full" />
+          </div>
+        )}
         {outline && (
           <div className="flex items-center gap-2 text-sm text-neutral-500 font-mono">
             <span className="font-medium text-neutral-900 truncate">
@@ -171,7 +179,7 @@ export function SearchPage() {
 
       {loading && (
         <div className="flex justify-center py-12">
-          <LoadingSpinner size="lg" label="Searching..." />
+          <div className="w-full"><LoadingRows label="Searching document" /></div>
         </div>
       )}
 

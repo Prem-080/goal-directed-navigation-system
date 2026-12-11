@@ -1,3 +1,4 @@
+import { ReaderSkeleton } from "../components/PageSkeleton";
 import { ControlIcon } from "../components/ControlIcon";
 import { InlineTitle } from "../components/InlineTitle";
 import { ShareDocumentDialog } from "../components/ShareDocumentDialog";
@@ -738,7 +739,7 @@ function ReaderWorkspace() {
             )}
           >
             {loading ? (
-              <LoadingSpinner label="Opening source…" />
+              <ReaderSkeleton />
             ) : (
               <div className="w-full max-w-md">
                 <ErrorState
@@ -935,7 +936,7 @@ function ReaderWorkspace() {
                 {isPdf ? (
                   cachedPdf && preloadedPdf?.documentId !== documentId ? (
                     <div className="pt-20 text-center">
-                      <LoadingSpinner label="Opening preloaded PDF…" />
+                      <ReaderSkeleton label="Opening preloaded PDF" />
                     </div>
                   ) : (
                     <PdfReader
