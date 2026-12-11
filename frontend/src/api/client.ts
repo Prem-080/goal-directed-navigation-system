@@ -71,10 +71,14 @@ async function upload<T>(path: string, file: File): Promise<T> {
     const response = await fetch(`${BASE_URL}/guest/upload?${query}`, {
       method: "POST",
       cache: "no-store",
-      headers: { ...guestHeaders(), "Content-Type": `application/octet-stream; filename*=UTF-8''${encodeURIComponent(file.name)}` },
+      headers: {
+        ...guestHeaders(),
+        "Content-Type": `application/octet-stream; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      },
       body: file,
     });
-    if (!response.ok) throw new ApiError(response.status, await errorDetail(response));
+    if (!response.ok)
+      throw new ApiError(response.status, await errorDetail(response));
     return response.json();
   }
   const response = await fetch(`${BASE_URL}${path}`, {

@@ -68,7 +68,8 @@ export function WorkspaceSidebar({
   onDocumentAction,
 }: Props) {
   const { status } = useWorkspaceAuth();
-  const isGuest = status !== undefined && status.mode !== "workspace" && !status.user;
+  const isGuest =
+    status !== undefined && status.mode !== "workspace" && !status.user;
   const dialog = useRef<HTMLDialogElement>(null);
   const prompt = useRef<InstallPrompt>();
   const [canInstall, setCanInstall] = useState(false);
@@ -139,7 +140,9 @@ export function WorkspaceSidebar({
             {collapsible && <SidebarToggle open onClick={onClose} />}
           </div>
           <div className="space-y-2 pt-2 text-sm text-neutral-600">
-            <p className="font-semibold text-neutral-900">Find the passage you need</p>
+            <p className="font-semibold text-neutral-900">
+              Find the passage you need
+            </p>
             <p>Open a document, then search for an idea in your own words.</p>
             <p>Files and results clear when you refresh or leave.</p>
             <Link to="/#upload-section" onClick={onNavigate} className={row}>

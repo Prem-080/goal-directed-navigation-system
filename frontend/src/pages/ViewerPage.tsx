@@ -458,22 +458,22 @@ function ReaderWorkspace() {
       })
       .catch(() => {});
     if (documentId && !isGuest) {
-        try {
-          const saved: unknown = JSON.parse(
-            localStorage.getItem("folio.reader.history") || "[]",
-          );
-          const recent = Array.isArray(saved)
-            ? saved.filter((id): id is string => typeof id === "string")
-            : [];
-          const next = [
-            documentId,
-            ...recent.filter((id) => id !== documentId),
-          ].slice(0, 30);
-          setHistory(next);
-          localStorage.setItem("folio.reader.history", JSON.stringify(next));
-        } catch {
-          setHistory([documentId]);
-        }
+      try {
+        const saved: unknown = JSON.parse(
+          localStorage.getItem("folio.reader.history") || "[]",
+        );
+        const recent = Array.isArray(saved)
+          ? saved.filter((id): id is string => typeof id === "string")
+          : [];
+        const next = [
+          documentId,
+          ...recent.filter((id) => id !== documentId),
+        ].slice(0, 30);
+        setHistory(next);
+        localStorage.setItem("folio.reader.history", JSON.stringify(next));
+      } catch {
+        setHistory([documentId]);
+      }
     }
     return () => {
       active = false;
@@ -772,25 +772,27 @@ function ReaderWorkspace() {
               </h1>
               <div className="flex shrink-0 items-center gap-1">
                 {!isGuest && (
-                <button
-                  type="button"
-                  onClick={() => setShareOpen(true)}
-                  className="rounded-lg border border-neutral-200 px-3 py-2 text-sm font-medium hover:bg-neutral-100"
-                >
-                  Share
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setShareOpen(true)}
+                    className="rounded-lg border border-neutral-200 px-3 py-2 text-sm font-medium hover:bg-neutral-100"
+                  >
+                    Share
+                  </button>
                 )}
                 <OverflowMenu label="Document actions">
-                  {!isGuest && <>
-                  <DocumentMenuAction
-                    action="move"
-                    onClick={() => openDocumentDialog("space")}
-                  />
-                  <div
-                    className="my-1 h-px bg-neutral-200/80"
-                    aria-hidden="true"
-                  />
-                  </>}
+                  {!isGuest && (
+                    <>
+                      <DocumentMenuAction
+                        action="move"
+                        onClick={() => openDocumentDialog("space")}
+                      />
+                      <div
+                        className="my-1 h-px bg-neutral-200/80"
+                        aria-hidden="true"
+                      />
+                    </>
+                  )}
                   <DocumentMenuAction
                     action="delete"
                     onClick={() => openDocumentDialog("delete")}

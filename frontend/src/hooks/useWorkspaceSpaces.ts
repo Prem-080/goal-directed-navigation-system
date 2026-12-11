@@ -99,7 +99,7 @@ export function useWorkspaceSpaces() {
   }
 
   return {
-    spaces: isGuest ? [] : snapshot?.spaces ?? [],
+    spaces: isGuest ? [] : (snapshot?.spaces ?? []),
     saveSpaces,
     spaceError,
     setSpaceError,

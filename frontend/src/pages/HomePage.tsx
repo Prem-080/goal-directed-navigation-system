@@ -177,7 +177,11 @@ export function HomePage({
   const [url, setUrl] = useState(() => params.get("import") || "");
   useEffect(() => {
     if (params.get("search") === "1") openSearch();
-    if (!isGuest && params.get("newSpace") === "1" && !spaceDialog.current?.open)
+    if (
+      !isGuest &&
+      params.get("newSpace") === "1" &&
+      !spaceDialog.current?.open
+    )
       spaceDialog.current?.showModal();
     if (params.has("search") || params.has("newSpace")) {
       const next = new URLSearchParams(params);
@@ -459,11 +463,15 @@ export function HomePage({
         >
           <ControlIcon name="search" size={21} className="text-neutral-500" />
           <input
-            aria-label={isGuest ? "Search document titles" : "Search titles and Spaces"}
+            aria-label={
+              isGuest ? "Search document titles" : "Search titles and Spaces"
+            }
             type="search"
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
-            placeholder={isGuest ? "Search document titles" : "Search titles and Spaces"}
+            placeholder={
+              isGuest ? "Search document titles" : "Search titles and Spaces"
+            }
             className="min-h-11 min-w-0 flex-1 border-0 bg-transparent px-0 text-base text-neutral-900 outline-none placeholder:text-neutral-500 focus-visible:underline focus-visible:decoration-indigo-200 focus-visible:underline-offset-8"
           />
           <button
@@ -481,29 +489,29 @@ export function HomePage({
               {isGuest
                 ? "Session documents"
                 : query
-                ? "Sources"
-                : searchScope === "all" && recentDocuments.length
-                  ? "Recents"
-                  : "My Library"}
+                  ? "Sources"
+                  : searchScope === "all" && recentDocuments.length
+                    ? "Recents"
+                    : "My Library"}
             </p>
             {!isGuest && (
-            <div
-              role="group"
-              aria-label="Search scope"
-              className="flex rounded-lg bg-neutral-100 p-0.5"
-            >
-              {(["all", "library"] as const).map((scope) => (
-                <button
-                  key={scope}
-                  type="button"
-                  aria-pressed={scope === searchScope}
-                  onClick={() => setSearchScope(scope)}
-                  className="min-h-7 rounded-md px-2.5 text-xs text-neutral-700 aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-indigo-800 aria-pressed:shadow-sm"
-                >
-                  {scope === "all" ? "All" : "My Library"}
-                </button>
-              ))}
-            </div>
+              <div
+                role="group"
+                aria-label="Search scope"
+                className="flex rounded-lg bg-neutral-100 p-0.5"
+              >
+                {(["all", "library"] as const).map((scope) => (
+                  <button
+                    key={scope}
+                    type="button"
+                    aria-pressed={scope === searchScope}
+                    onClick={() => setSearchScope(scope)}
+                    className="min-h-7 rounded-md px-2.5 text-xs text-neutral-700 aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-indigo-800 aria-pressed:shadow-sm"
+                  >
+                    {scope === "all" ? "All" : "My Library"}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
           {searchDocuments.map((doc) => {
@@ -990,7 +998,9 @@ export function HomePage({
                   >
                     {!selectedSpace && (
                       <h1 className="mb-5 text-3xl font-semibold tracking-tight text-indigo-950 sm:text-4xl">
-                        {isGuest ? "Find answers in your documents" : "What are you exploring?"}
+                        {isGuest
+                          ? "Find answers in your documents"
+                          : "What are you exploring?"}
                       </h1>
                     )}
                     <form
@@ -1213,7 +1223,9 @@ export function HomePage({
                   ? "All Documents"
                   : selectedSpace
                     ? "Space sources"
-                    : isGuest ? "Session documents" : "Recent Documents"
+                    : isGuest
+                      ? "Session documents"
+                      : "Recent Documents"
               }
             >
               <div className="flex flex-wrap items-center gap-3">
@@ -1222,7 +1234,9 @@ export function HomePage({
                     ? "All Documents"
                     : selectedSpace
                       ? "Space sources"
-                      : isGuest ? "Session documents" : "Recents"}
+                      : isGuest
+                        ? "Session documents"
+                        : "Recents"}
                 </h2>
                 <select
                   aria-label="Source type"
@@ -1247,8 +1261,14 @@ export function HomePage({
               <div className="flex flex-wrap gap-2">
                 <Input
                   id="workspace-search"
-                  aria-label={isGuest ? "Filter session documents" : "Search saved sources"}
-                  placeholder={isGuest ? "Filter by title" : "Find a saved source by title"}
+                  aria-label={
+                    isGuest
+                      ? "Filter session documents"
+                      : "Search saved sources"
+                  }
+                  placeholder={
+                    isGuest ? "Filter by title" : "Find a saved source by title"
+                  }
                   value={filter}
                   onChange={(event) => setFilter(event.target.value)}
                   className="max-w-md scroll-mt-24"
@@ -1315,16 +1335,20 @@ export function HomePage({
                     >
                       <div className="absolute right-3 top-3 z-10 has-[[open]]:z-30">
                         <OverflowMenu label={`Actions for ${doc.title}`}>
-                          {!isGuest && <>
-                          <DocumentMenuAction
-                            action="move"
-                            onClick={() => openSourceAction("move", doc.id)}
-                          />
-                          <DocumentMenuAction
-                            action="share"
-                            onClick={() => openSourceAction("share", doc.id)}
-                          />
-                          </>}
+                          {!isGuest && (
+                            <>
+                              <DocumentMenuAction
+                                action="move"
+                                onClick={() => openSourceAction("move", doc.id)}
+                              />
+                              <DocumentMenuAction
+                                action="share"
+                                onClick={() =>
+                                  openSourceAction("share", doc.id)
+                                }
+                              />
+                            </>
+                          )}
                           <DocumentMenuAction
                             action="edit"
                             onClick={() => openSourceAction("edit", doc.id)}

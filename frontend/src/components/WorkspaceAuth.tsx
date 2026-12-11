@@ -1,4 +1,10 @@
-import { Fragment, createContext, useContext, useEffect, useState } from "react";
+import {
+  Fragment,
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 
@@ -6,8 +12,9 @@ import { getGuestSessionId, setGuestSessionId } from "../api/client";
 import { PageSkeleton } from "./PageSkeleton";
 
 function createGuestSessionId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)),
-    (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 }
 
 type Status = {
@@ -106,5 +113,9 @@ export function RequireWorkspace() {
       </main>
     );
   if (!status) return <PageSkeleton />;
-  return <Fragment key={getGuestSessionId() ?? "account"}><Outlet /></Fragment>;
+  return (
+    <Fragment key={getGuestSessionId() ?? "account"}>
+      <Outlet />
+    </Fragment>
+  );
 }

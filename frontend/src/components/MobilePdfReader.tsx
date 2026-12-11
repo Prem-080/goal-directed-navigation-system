@@ -432,19 +432,21 @@ export function PdfReader({
             >
               Rotate clockwise
             </button>
-            {!getGuestSessionId() && <>
-            <a href={url} download={filename} className={menuItemClass}>
-              Download PDF
-            </a>
-            <a
-              href={url + `#page=${currentPage}`}
-              target="_blank"
-              rel="noreferrer"
-              className={menuItemClass}
-            >
-              Open original
-            </a>
-            </>}
+            {!getGuestSessionId() && (
+              <>
+                <a href={url} download={filename} className={menuItemClass}>
+                  Download PDF
+                </a>
+                <a
+                  href={url + `#page=${currentPage}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={menuItemClass}
+                >
+                  Open original
+                </a>
+              </>
+            )}
             {document.fullscreenEnabled && (
               <button
                 type="button"
