@@ -1,3 +1,4 @@
+import { SidebarToggle } from "./SidebarToggle";
 import { WorkspaceAccount } from "./WorkspaceAccount";
 import { ControlIcon } from "./ControlIcon";
 import { DocumentMenuAction, type DocumentAction } from "./OverflowMenu";
@@ -5,62 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { DocumentSummary } from "../types";
 
-function Icon({
-  name,
-}: {
-  name:
-    | "add"
-    | "search"
-    | "history"
-    | "doc"
-    | "space"
-    | "feedback"
-    | "guide"
-    | "phone"
-    | "extension";
-}) {
-  return (
-    <ControlIcon
-      name={name === "add" ? "plus" : name}
-      size={21}
-      className="text-neutral-600"
-    />
-  );
+function Icon({ name }: { name: "add" | "search" | "history" | "doc" | "space" | "feedback" | "guide" | "phone" | "extension" }) {
+  return <ControlIcon name={name === "add" ? "plus" : name} size={21} className="text-neutral-600" />;
 }
-export function SidebarToggle({
-  open,
-  onClick,
-  className = "",
-}: {
-  open: boolean;
-  onClick: () => void;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={open ? "Close sidebar" : "Open sidebar"}
-      onClick={onClick}
-      className={`grid size-10 shrink-0 place-items-center rounded-lg text-neutral-600 hover:bg-neutral-200 focus-visible:bg-neutral-200 focus-visible:outline-2 focus-visible:outline-indigo-500 ${className}`}
-    >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        width="21"
-        height="21"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <rect x="3" y="4" width="18" height="16" rx="3" />
-        <path d="M9 4v16" />
-        <path d={open ? "m16 9-3 3 3 3" : "m13 9 3 3-3 3"} />
-      </svg>
-    </button>
-  );
-}
+export { SidebarToggle } from "./SidebarToggle";
 
 const row =
   "flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-neutral-800 hover:bg-neutral-200/70";

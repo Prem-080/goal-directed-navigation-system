@@ -7,7 +7,7 @@ import {
   type DocumentAction,
 } from "../components/OverflowMenu";
 import { ShareDocumentDialog } from "../components/ShareDocumentDialog";
-import { WorkspaceSidebar } from "../components/WorkspaceSidebar";
+import { SidebarToggle, WorkspaceSidebar } from "../components/WorkspaceSidebar";
 import type { Space } from "../utils/workspaceSpaces";
 import { useWorkspaceSpaces } from "../hooks/useWorkspaceSpaces";
 import { primeReader } from "../api/preload";
@@ -48,8 +48,7 @@ export function HomePage({
     }
   }, [location.hash, location.key]);
   const [params, setParams] = useSearchParams();
-  const { spaces, saveSpaces, spaceError, setSpaceError } =
-    useWorkspaceSpaces();
+  const { spaces, saveSpaces, spaceError, setSpaceError } = useWorkspaceSpaces();
   const [spaceName, setSpaceName] = useState("");
   const [spaceDescription, setSpaceDescription] = useState("");
   const [editingSpace, setEditingSpace] = useState<string>();
@@ -70,6 +69,8 @@ export function HomePage({
   const [searchText, setSearchText] = useState("");
   const [searchScope, setSearchScope] = useState<"all" | "library">("all");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  const sidebarOffset = desktopSidebarOpen ? "lg:ml-64" : "";
   const searchDialog = useRef<HTMLDialogElement>(null);
   const returnPath = workspaceContent
     ? location.pathname
@@ -145,10 +146,7 @@ export function HomePage({
   }
 
   async function openSource(outline: Parameters<typeof primeReader>[0]) {
-    if (
-      selectedSpace &&
-      !(await updateMembership(selectedSpace, outline.id, true))
-    ) {
+    if (selectedSpace && !(await updateMembership(selectedSpace, outline.id, true))) {
       setError("Source saved to My Library. Could not add it to this space.");
       return;
     }
@@ -242,9 +240,9 @@ export function HomePage({
 
   async function renameSpace(space: Space, name: string) {
     if (
-      !(await saveSpaces(
+      !await saveSpaces(
         spaces.map((item) => (item.id === space.id ? { ...item, name } : item)),
-      ))
+      )
     ) {
       throw new Error("Could not save the space. Try again.");
     }
@@ -652,7 +650,7 @@ export function HomePage({
           </div>
         </form>
       </dialog>
-      <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 border-b border-indigo-100 bg-white/95 px-4 backdrop-blur lg:ml-64 lg:px-7">
+      <header className={`sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 border-b border-indigo-100 bg-white/95 px-4 backdrop-blur lg:px-7 ${sidebarOffset}`}>
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -665,6 +663,7 @@ export function HomePage({
           >
             <ControlIcon name="menu" size={21} />
           </button>
+          {!desktopSidebarOpen && <SidebarToggle open={false} onClick={() => setDesktopSidebarOpen(true)} className="hidden lg:grid" />}
           {selectedSpace && !workspaceContent ? (
             <InlineTitle
               key={selectedSpace.id}
@@ -694,13 +693,17 @@ export function HomePage({
         />
       )}
       <WorkspaceSidebar
-        className={`fixed inset-y-0 left-0 z-40 w-64 flex-col overflow-hidden border-r border-neutral-200 bg-neutral-100 lg:flex ${menuOpen ? "flex" : "hidden"}`}
+        className={`fixed inset-y-0 left-0 z-40 w-64 flex-col overflow-hidden border-r border-neutral-200 bg-neutral-100 ${menuOpen ? "flex" : "hidden"} ${desktopSidebarOpen ? "lg:flex" : "lg:hidden"}`}
         documents={recentDocuments}
         loadingDocuments={loadingDocs}
         spaces={spaces}
         currentSpace={selectedSpace?.id}
         returnTo={returnPath}
-        onClose={() => setMenuOpen(false)}
+        collapsible
+        onClose={() => {
+          if (window.matchMedia("(min-width: 64rem)").matches) setDesktopSidebarOpen(false);
+          setMenuOpen(false);
+        }}
         onNavigate={() => setMenuOpen(false)}
         onDocumentAction={openSourceAction}
         onSearch={() => {
@@ -712,7 +715,7 @@ export function HomePage({
           openSpaceEditor();
         }}
       />
-      <main className="px-4 pb-16 pt-5 sm:px-7 lg:ml-64">
+      <main className={`px-4 pb-16 pt-5 sm:px-7 ${sidebarOffset}`}>
         {shareTarget && (
           <ShareDocumentDialog
             documentId={shareTarget.id}

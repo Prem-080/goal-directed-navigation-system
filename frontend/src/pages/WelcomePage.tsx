@@ -117,6 +117,9 @@ export function WelcomePage() {
             ))}
           </div>
         </section>
+        <footer className="mt-8 text-xs text-neutral-500">
+          <a href="https://www.flaticon.com/free-icon/left_2723003" className="hover:underline">Sidebar arrow by Arkinasi on Flaticon</a>
+        </footer>
       </main>
     </div>
   );
@@ -197,11 +200,7 @@ export function LoginPage() {
             </a>
           )}
           {!status && !failed && (
-            <div
-              role="status"
-              aria-label="Checking workspace access"
-              className="mt-7"
-            >
+            <div role="status" aria-label="Checking workspace access" className="mt-7">
               <span aria-hidden="true" className="folio-skeleton h-12 w-full" />
             </div>
           )}
