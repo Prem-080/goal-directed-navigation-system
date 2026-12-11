@@ -21,6 +21,49 @@ export function DocxReader({
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
+  const [zoom, setZoom] = useState("fit");
+  const [page, setPage] = useState(1);
+  const pages = useRef<HTMLElement[]>([]);
+  const [pageCount, setPageCount] = useState(0);
+  const goTo = (number: number) =>
+    pages.current[number - 1]?.scrollIntoView({ block: "start" });
+
+  useEffect(() => {
+    const iframe = frame.current;
+    const doc = iframe?.contentDocument;
+    const wrapper = doc?.querySelector<HTMLElement>(".docx-wrapper");
+    if (!loaded || !iframe || !doc || !wrapper) return;
+    const renderedPages = Array.from(wrapper.querySelectorAll<HTMLElement>(":scope > section"));
+    pages.current = renderedPages;
+    setPageCount(renderedPages.length);
+    const updatePage = () => {
+      const viewport = doc.documentElement.clientHeight;
+      const index = renderedPages.findIndex((item) => item.getBoundingClientRect().bottom > viewport * 0.2);
+      setPage(index < 0 ? Math.max(1, renderedPages.length) : index + 1);
+    };
+    const resize = () => {
+      const current = renderedPages[pageRef.current - 1];
+      const before = current?.getBoundingClientRect().top ?? 0;
+      const width = Math.max(1, ...renderedPages.map((item) => item.offsetWidth)) + 32;
+      wrapper.style.zoom = String(zoom === "fit" ? Math.min(1, doc.documentElement.clientWidth / width) : Number(zoom) / 100);
+      if (current) iframe.contentWindow?.scrollBy(0, current.getBoundingClientRect().top - before);
+      updatePage();
+    };
+    wrapper.style.padding = "16px";
+    wrapper.style.background = "#e5e7eb";
+    wrapper.style.alignItems = "safe center";
+    const observer = new ResizeObserver(resize);
+    observer.observe(iframe);
+    doc.addEventListener("scroll", updatePage, { passive: true });
+    resize();
+    return () => {
+      observer.disconnect();
+      doc.removeEventListener("scroll", updatePage);
+    };
+  }, [loaded, zoom]);
+
+  const pageRef = useRef(page);
+  pageRef.current = page;
   const jump = useCallback(() => {
     const doc = frame.current?.contentDocument;
     if (!doc || !loaded) return;
@@ -87,7 +130,16 @@ export function DocxReader({
   }, [ready, documentId]);
 
   return (
-    <>
+    <div className="absolute inset-x-0 bottom-0 top-14 flex min-h-0 flex-col">
+      <div aria-label="Word viewer controls" className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-neutral-200 bg-neutral-100 px-2 py-2 text-sm text-neutral-900">
+        <button type="button" aria-label="Previous page" disabled={!loaded || page <= 1} onClick={() => goTo(page - 1)} className="grid size-9 place-items-center rounded-lg hover:bg-neutral-200 disabled:opacity-40">‹</button>
+        <span aria-live="polite">{loaded && pageCount ? `${page} / ${pageCount}` : "–"}</span>
+        <button type="button" aria-label="Next page" disabled={!loaded || page >= pageCount} onClick={() => goTo(page + 1)} className="grid size-9 place-items-center rounded-lg hover:bg-neutral-200 disabled:opacity-40">›</button>
+        <select aria-label="Zoom" disabled={!loaded} value={zoom} onChange={(event) => setZoom(event.target.value)} className="h-9 rounded-lg border border-neutral-200 bg-neutral-50 px-2">
+          <option value="fit">Fit width</option>
+          {[50, 75, 100, 125, 150, 200].map((value) => <option key={value} value={value}>{value}%</option>)}
+        </select>
+      </div>
       {!loaded && (
         <p className="absolute left-6 top-20 z-10 bg-white p-3" role="status">
           {error || "Opening Word document…"}
@@ -98,9 +150,9 @@ export function DocxReader({
         title={title}
         sandbox="allow-same-origin"
         onLoad={() => setReady(true)}
-        className="h-full w-full border-0 pt-14 bg-white"
+        className="min-h-0 w-full flex-1 border-0 bg-white"
         srcDoc={documentShell}
       />
-    </>
+    </div>
   );
 }
