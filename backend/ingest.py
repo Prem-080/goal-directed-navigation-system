@@ -8,6 +8,40 @@ from bs4 import BeautifulSoup
 from docx import Document
 
 
+_HTML_BLOCKS = "h1,h2,h3,h4,h5,h6,p,li,pre,td,blockquote"
+
+
+def _reading_html(source):
+    """Find article content and keep the original block IDs for saved citations."""
+    soup = BeautifulSoup(source, "html.parser")
+    for node in soup.select("head,script,style,nav,footer,iframe,noscript,object,embed,svg,math,template"):
+        node.decompose()
+    for node in soup.select("[data-source]"):
+        del node["data-source"]
+    for number, node in enumerate(soup.select(_HTML_BLOCKS), 1):
+        node["data-source"] = f"HTML block {number}"
+
+    root = soup
+    for selector in (".mw-parser-output", "article", "main, [role=main]"):
+        candidates = [node for node in soup.select(selector) if node.select_one(_HTML_BLOCKS)]
+        if candidates:
+            root = max(candidates, key=lambda node: len(node.get_text(" ", strip=True)))
+            break
+
+    title = soup.find("h1")
+    if root is not soup and title and not root.find("h1"):
+        root.insert(0, title.extract())
+
+    for node in root.select(
+        "aside,form,[hidden],[role=navigation],[role=banner],[role=search],"
+        "#toc,.toc,.navbox,.vertical-navbox,.sidebar,.mw-editsection,"
+        ".mw-indicators,.mw-jump-link,.hatnote,.shortdescription"
+    ):
+        if node.parent is not None:
+            node.decompose()
+    return root
+
+
 def extract(name, data):
     suffix = Path(name).suffix.lower()
     if suffix == ".pdf":
@@ -37,12 +71,10 @@ def extract(name, data):
     else:
         source = data.decode("utf-8-sig")
         if suffix in {".html", ".htm"}:
-            soup = BeautifulSoup(source, "html.parser")
-            for node in soup.select("head,script,style,nav,footer,iframe,noscript,object,embed,svg,math,template"):
-                node.decompose()
+            soup = _reading_html(source)
             heading = "Opening"
             blocks = []
-            for number, node in enumerate(soup.select("h1,h2,h3,h4,h5,h6,p,li,pre,td,blockquote"), 1):
+            for node in soup.select(_HTML_BLOCKS):
                 if re.fullmatch(r"h[1-6]", node.name):
                     heading = node.get_text(" ", strip=True)
                 elif not node.select_one("p,li,pre,td,blockquote"):
@@ -54,7 +86,7 @@ def extract(name, data):
                         column = next((i for i, cell in enumerate(cells) if cell is node), -1)
                         if 0 <= column < len(headers):
                             fields.append(headers[column].get_text(" ", strip=True))
-                    blocks.append((heading, node.get_text(" ", strip=True), f"HTML block {number}", fields))
+                    blocks.append((heading, node.get_text(" ", strip=True), node["data-source"], fields))
             if not blocks:
                 blocks = [(heading, soup.get_text(" ", strip=True), "HTML body")]
         elif suffix in {".md", ".markdown", ".txt"}:
@@ -127,17 +159,16 @@ def source_preview(name, data):
 
     source = data.decode("utf-8-sig")
     if suffix in {".html", ".htm"}:
-        soup = BeautifulSoup(source, "html.parser")
-        for node in soup.select("head,script,style,nav,footer,iframe,noscript,object,embed,svg,math,template"):
-            node.decompose()
+        soup = _reading_html(source)
         allowed = set("main article section header div h1 h2 h3 h4 h5 h6 p ul ol li pre code table thead tbody tfoot tr td th caption blockquote strong em b i u br hr details summary figure figcaption span".split())
         for node in list(soup.find_all(True)):
             spans = {key: node[key] for key in ("rowspan", "colspan") if str(node.get(key, "")).isdigit()} if node.name in {"td", "th"} else {}
+            if node.has_attr("data-source"):
+                spans["data-source"] = node["data-source"]
             node.attrs = spans
             if node.name not in allowed:
                 node.unwrap()
-        for i, node in enumerate(soup.select("h1,h2,h3,h4,h5,h6,p,li,pre,td,blockquote"), 1):
-            node["data-source"] = f"HTML block {i}"
+
         return f'<main data-source="HTML body">{soup}</main>'
 
     output = []
