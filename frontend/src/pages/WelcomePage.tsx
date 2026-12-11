@@ -127,50 +127,39 @@ export function LoginPage() {
   const location = useLocation();
   const [params] = useSearchParams();
   const next: unknown = location.state?.next;
-  const target =
-    typeof next === "string" && next.startsWith("/") && !next.startsWith("//")
-      ? next
-      : "/";
-  if (status?.mode === "workspace" || status?.user)
-    return <Navigate to={target} replace />;
+  const target = typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  if (status?.mode === "workspace" || status?.user) return <Navigate to={target} replace />;
   const error = params.get("auth");
   return (
-    <main className="grid min-h-screen place-items-center bg-[#f8f9ff] p-4">
-      <section className="w-full max-w-sm space-y-4 rounded-2xl border border-indigo-100 bg-white p-6 shadow-sm">
-        <Link
-          to="/welcome"
-          className="flex w-fit items-center gap-2 font-medium"
-        >
-          <img src="/assets/folio.svg" alt="" className="size-8" /> Folio
-        </Link>
-        <h1 className="text-2xl font-semibold text-indigo-950">
-          Sign in to Folio
-        </h1>
-        <p className="text-sm leading-6 text-neutral-600">
-          Use an approved Google account to open your private workspace. You can
-          use the same sign-in on your first visit.
-        </p>
-        {status?.mode === "google" && (
-          <a
-            href={`/api/auth/google?next=${encodeURIComponent(target)}`}
-            className="inline-flex min-h-11 items-center rounded-xl bg-indigo-700 px-4 text-sm font-medium text-white hover:bg-indigo-800"
-          >
-            Continue with Google
-          </a>
-        )}
-        {!status && !failed && (
-          <p role="status" className="text-sm text-neutral-600">
-            Checking workspace access…
-          </p>
-        )}
-        {(error || failed || status?.mode === "unavailable") && (
-          <p role="alert" className="text-sm text-red-700">
-            {error === "denied"
-              ? "This Google account does not have access to Folio."
-              : "Workspace sign-in is temporarily unavailable. Try again shortly."}
-          </p>
-        )}
-      </section>
-    </main>
+    <div className="min-h-screen bg-[#f8f9ff] text-neutral-900">
+      <header className="border-b border-indigo-100 bg-white">
+        <nav aria-label="Sign-in navigation" className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-5">
+          <Link to="/" className="inline-flex items-center gap-2 font-semibold">
+            <img src="/assets/folio.svg" alt="" className="size-8" />
+            Folio
+          </Link>
+          <Link to="/" className="text-sm font-medium text-indigo-800 hover:underline">Continue as guest</Link>
+        </nav>
+      </header>
+      <main className="mx-auto w-full max-w-md px-5 pb-14 pt-14 sm:pt-24">
+        <section aria-labelledby="folio-sign-in-title" className="rounded-3xl border border-indigo-100 bg-white px-6 py-9 text-center shadow-sm sm:px-9">
+          <img src="/assets/folio.svg" alt="" className="mx-auto mb-5 size-11" />
+          <h1 id="folio-sign-in-title" className="text-3xl font-semibold tracking-tight text-indigo-950">Sign in to Folio</h1>
+          <p className="mt-3 text-sm leading-6 text-neutral-600">Access your saved documents and pick up where you left off.</p>
+          {status?.mode === "google" && (
+            <a href={`/api/auth/google?next=${encodeURIComponent(target)}`} className="mt-7 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-indigo-200 px-4 py-2.5 font-medium text-indigo-950 transition-colors hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
+              <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-indigo-50 text-sm font-bold text-indigo-700">G</span>
+              Continue with Google
+            </a>
+          )}
+          {!status && !failed && <p role="status" className="mt-7 text-sm text-neutral-600">Checking workspace access…</p>}
+          {(error || failed || status?.mode === "unavailable") && (
+            <p role="alert" className="mt-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+              {error === "denied" ? "This Google account does not have access to Folio." : "Workspace sign-in is temporarily unavailable. Try again shortly."}
+            </p>
+          )}
+        </section>
+      </main>
+    </div>
   );
 }
