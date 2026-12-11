@@ -6,8 +6,27 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { DocumentSummary } from "../types";
 
-function Icon({ name }: { name: "add" | "search" | "history" | "doc" | "space" | "feedback" | "guide" | "phone" | "extension" }) {
-  return <ControlIcon name={name === "add" ? "plus" : name} size={21} className="text-neutral-600" />;
+function Icon({
+  name,
+}: {
+  name:
+    | "add"
+    | "search"
+    | "history"
+    | "doc"
+    | "space"
+    | "feedback"
+    | "guide"
+    | "phone"
+    | "extension";
+}) {
+  return (
+    <ControlIcon
+      name={name === "add" ? "plus" : name}
+      size={21}
+      className="text-neutral-600"
+    />
+  );
 }
 export { SidebarToggle } from "./SidebarToggle";
 
