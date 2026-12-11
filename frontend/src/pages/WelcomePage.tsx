@@ -143,8 +143,8 @@ export function LoginPage() {
     return <Navigate to={target} replace />;
   const error = params.get("auth");
   return (
-    <div className="min-h-screen bg-[#f8f9ff] text-neutral-900">
-      <header className="border-b border-indigo-100 bg-white">
+    <div className="min-h-screen bg-neutral-50 text-neutral-900">
+      <header className="border-b border-neutral-200 bg-neutral-100">
         <nav
           aria-label="Sign-in navigation"
           className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-5"
@@ -158,7 +158,7 @@ export function LoginPage() {
       <main className="mx-auto w-full max-w-md px-5 pb-14 pt-14 sm:pt-24">
         <section
           aria-labelledby="folio-sign-in-title"
-          className="rounded-3xl border border-indigo-100 bg-white px-6 py-9 text-center shadow-sm sm:px-9"
+          className="rounded-3xl border border-neutral-200 bg-neutral-100 px-6 py-9 text-center shadow-sm sm:px-9"
         >
           <img
             src="/assets/folio.svg"
@@ -167,7 +167,7 @@ export function LoginPage() {
           />
           <h1
             id="folio-sign-in-title"
-            className="text-3xl font-semibold tracking-tight text-indigo-950"
+            className="text-3xl font-semibold tracking-tight text-neutral-900"
           >
             Sign in to Folio
           </h1>
@@ -177,7 +177,7 @@ export function LoginPage() {
           {status?.mode === "google" && (
             <a
               href={`/api/auth/google?next=${encodeURIComponent(target)}`}
-              className="mt-7 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-indigo-200 px-4 py-2.5 font-medium text-indigo-950 transition-colors hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              className="mt-7 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-indigo-200 px-4 py-2.5 font-medium text-neutral-900 transition-colors hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
             >
               <svg
                 aria-hidden="true"
