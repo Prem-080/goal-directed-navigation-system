@@ -135,7 +135,7 @@ async function track<T>(
   throw Error("Analysis took too long. Try a smaller document.");
 }
 
-type SpaceSnapshottype SpaceSnapshot = { revision: number; spaces: Space[] };
+type SpaceSnapshot = { revision: number; spaces: Space[] };
 
 export const api = {
   getGuestSessionId,
@@ -188,7 +188,7 @@ export const api = {
   cancelAnalysis(job: string) {
     return request<{ cancelled: boolean }>(`/analysis/${job}`, { method: "DELETE" });
   },
-  search(  search(
+  search(
     documentId: string,
     query: string,
     topK = 10,

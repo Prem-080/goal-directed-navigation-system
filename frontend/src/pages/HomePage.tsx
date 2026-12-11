@@ -184,7 +184,7 @@ export function HomePage({
         stage: stage.stage,
         percent: Math.round(stage.percent * 0.95),
       });
-  const [url,  const [url, setUrl] = useState(() => params.get("import") || "");
+  const [url, setUrl] = useState(() => params.get("import") || "");
   useEffect(() => {
     if (params.get("search") === "1") openSearch();
     if (
@@ -362,8 +362,6 @@ export function HomePage({
       setAnalysisBackgrounded(false);
     }
   };
-  useEffect(() => {
-    const dialog = deleteDialog
   useEffect(() => {
     const dialog = deleteDialog.current;
     if (deleteTarget && dialog && !dialog.open) dialog.showModal();

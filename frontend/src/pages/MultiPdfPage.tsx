@@ -1,5 +1,5 @@
 import { LoadingRows } from "../components/PageSkeleton";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { AnalysisDialog } from "../components/AnalysisDialog";
@@ -35,9 +35,6 @@ export function MultiPdfPage() {
     setProgress(null);
     setAnalysisBackgrounded(false);
   }
-
-  useEffect(() => {
-    let active = true;
 
   useEffect(() => {
     let active = true;
@@ -137,7 +134,7 @@ export function MultiPdfPage() {
     if (!cancelRequested.current) setFiles([]);
   }
 
-  async function search() {  async function search() {
+  async function search() {
     if (!query.trim() || !selected.length || busy || progress) return;
     setBusy(true);
     setErrors([]);
