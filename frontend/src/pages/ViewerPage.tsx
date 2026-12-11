@@ -939,7 +939,10 @@ function ReaderWorkspace() {
                     title={outline.title}
                     locator={activeResult?.sourceLocation}
                     originalUrl={isUploadedDocument ? undefined : outline.url}
-                    onSearch={() => { setTool("search"); setMobilePane("tools"); }}
+                    onSearch={() => {
+                      setTool("search");
+                      setMobilePane("tools");
+                    }}
                   />
                 )}
               </main>

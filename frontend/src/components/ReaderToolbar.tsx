@@ -43,7 +43,9 @@ export function ReaderToolbar({
         <ControlIcon name="left" size={16} /> Previous
       </Button>
       <span className="text-sm">
-        {pageCount ? `${sectionNavigation ? "Passage " : ""}${currentPage} / ${pageCount}` : format}
+        {pageCount
+          ? `${sectionNavigation ? "Passage " : ""}${currentPage} / ${pageCount}`
+          : format}
       </span>
       <Button
         size="sm"
@@ -53,17 +55,19 @@ export function ReaderToolbar({
       >
         Next <ControlIcon name="right" size={16} />
       </Button>
-      {!sectionNavigation && <select
-        aria-label={format + " reading mode"}
-        value={layout}
-        onChange={(event) =>
-          setLayout(event.target.value === "single" ? "single" : "continuous")
-        }
-        className="min-h-9 rounded-lg border border-neutral-200 bg-white px-2 text-sm"
-      >
-        <option value="continuous">Continuous</option>
-        <option value="single">Single page</option>
-      </select>}
+      {!sectionNavigation && (
+        <select
+          aria-label={format + " reading mode"}
+          value={layout}
+          onChange={(event) =>
+            setLayout(event.target.value === "single" ? "single" : "continuous")
+          }
+          className="min-h-9 rounded-lg border border-neutral-200 bg-white px-2 text-sm"
+        >
+          <option value="continuous">Continuous</option>
+          <option value="single">Single page</option>
+        </select>
+      )}
       <OverflowMenu
         label={format + " zoom"}
         trigger={

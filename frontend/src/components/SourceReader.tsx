@@ -6,7 +6,13 @@ import { useEffect, useRef, useState } from "react";
 
 const styles = `body{font:16px/1.65 system-ui;color:#202124;margin:0 auto;padding:32px;max-width:54rem;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;margin:1em 0}td,th{border:1px solid #c9ccd1;padding:.5em;vertical-align:top}td p{margin:0}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:1em}pre{white-space:pre-wrap} [data-active]{background:#fff1bd;outline:2px solid #edb23e;scroll-margin:16px}`;
 
-export function SourceReader({ documentId, title, locator, originalUrl, onSearch }: {
+export function SourceReader({
+  documentId,
+  title,
+  locator,
+  originalUrl,
+  onSearch,
+}: {
   documentId: string;
   title: string;
   locator?: string | null;
@@ -56,11 +62,13 @@ export function SourceReader({ documentId, title, locator, originalUrl, onSearch
 
   useEffect(() => {
     if (!doc) return;
-    const blocks = Array.from(doc.querySelectorAll('[data-source]:not(main)'));
+    const blocks = Array.from(doc.querySelectorAll("[data-source]:not(main)"));
     anchors.current = blocks;
     setCount(blocks.length);
     const sync = () => {
-      const next = blocks.findIndex((block) => block.getBoundingClientRect().bottom > 24);
+      const next = blocks.findIndex(
+        (block) => block.getBoundingClientRect().bottom > 24,
+      );
       setCurrent(next < 0 ? Math.max(1, blocks.length) : next + 1);
     };
     doc.addEventListener("scroll", sync, { passive: true });
@@ -78,39 +86,91 @@ export function SourceReader({ documentId, title, locator, originalUrl, onSearch
   useEffect(() => {
     if (!doc) return;
     doc.querySelector("[data-active]")?.removeAttribute("data-active");
-    const target = anchors.current.find((element) => element.getAttribute("data-source") === locator);
+    const target = anchors.current.find(
+      (element) => element.getAttribute("data-source") === locator,
+    );
     target?.setAttribute("data-active", "");
     target?.scrollIntoView({ block: "center" });
   }, [doc, locator]);
 
   return (
-    <div ref={reader} className="absolute inset-0 flex min-h-0 flex-col bg-neutral-100">
-      <ReaderToolbar format={originalUrl ? "Website" : "Document"} pageCount={count}
-        currentPage={current} jump={(number) => anchors.current[number - 1]?.scrollIntoView({ block: "start" })}
-        sectionNavigation layout="continuous" setLayout={() => {}} zoom={zoom}
-        zoomPercent={zoom === "width" ? 100 : Number(zoom)} changeZoom={setZoom}>
-        <button type="button" className={menuItemClass} onClick={onSearch}>Search document</button>
-        <button type="button" className={menuItemClass} onClick={() => setDark(!dark)}>
+    <div
+      ref={reader}
+      className="absolute inset-0 flex min-h-0 flex-col bg-neutral-100"
+    >
+      <ReaderToolbar
+        format={originalUrl ? "Website" : "Document"}
+        pageCount={count}
+        currentPage={current}
+        jump={(number) =>
+          anchors.current[number - 1]?.scrollIntoView({ block: "start" })
+        }
+        sectionNavigation
+        layout="continuous"
+        setLayout={() => {}}
+        zoom={zoom}
+        zoomPercent={zoom === "width" ? 100 : Number(zoom)}
+        changeZoom={setZoom}
+      >
+        <button type="button" className={menuItemClass} onClick={onSearch}>
+          Search document
+        </button>
+        <button
+          type="button"
+          className={menuItemClass}
+          onClick={() => setDark(!dark)}
+        >
           {dark ? "Light backdrop" : "Dark backdrop"}
         </button>
         {originalUrl && /^https?:\/\//i.test(originalUrl) && (
-          <a href={originalUrl} target="_blank" rel="noreferrer" className={menuItemClass}>Open original</a>
+          <a
+            href={originalUrl}
+            target="_blank"
+            rel="noreferrer"
+            className={menuItemClass}
+          >
+            Open original
+          </a>
         )}
         {document.fullscreenEnabled && (
-          <button type="button" className={menuItemClass} onClick={() => {
-            const action = document.fullscreenElement ? document.exitFullscreen() : reader.current?.requestFullscreen();
-            void action?.catch(() => setNotice("Fullscreen could not be opened."));
-          }}>Toggle fullscreen</button>
+          <button
+            type="button"
+            className={menuItemClass}
+            onClick={() => {
+              const action = document.fullscreenElement
+                ? document.exitFullscreen()
+                : reader.current?.requestFullscreen();
+              void action?.catch(() =>
+                setNotice("Fullscreen could not be opened."),
+              );
+            }}
+          >
+            Toggle fullscreen
+          </button>
         )}
       </ReaderToolbar>
-      {notice && <p role="status" className="px-3 py-1 text-xs">{notice}</p>}
-      {error ? <p className="p-6" role="alert">{error}</p> : !html ? (
-        <p className="p-6" role="status">Opening source…</p>
+      {notice && (
+        <p role="status" className="px-3 py-1 text-xs">
+          {notice}
+        </p>
+      )}
+      {error ? (
+        <p className="p-6" role="alert">
+          {error}
+        </p>
+      ) : !html ? (
+        <p className="p-6" role="status">
+          Opening source…
+        </p>
       ) : (
-        <iframe ref={frame} title={title} sandbox="allow-same-origin"
+        <iframe
+          ref={frame}
+          title={title}
+          sandbox="allow-same-origin"
           onLoad={() => setDoc(frame.current?.contentDocument ?? null)}
           className="min-h-0 w-full flex-1 border-0 bg-white"
-          srcDoc={`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${styles}</style>${html}`} />
+          srcDoc={`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>${styles}</style>${html}`}
+        />
       )}
     </div>
   );
