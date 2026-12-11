@@ -45,7 +45,8 @@ export function DocxReader({
   };
   useEffect(() => {
     pages.current.forEach((item, index) => {
-      item.style.display = layout === "single" && index !== page - 1 ? "none" : "";
+      item.style.display =
+        layout === "single" && index !== page - 1 ? "none" : "";
     });
   }, [loaded, layout, page]);
 
@@ -72,10 +73,21 @@ export function DocxReader({
       const before = current?.getBoundingClientRect().top ?? 0;
       const width =
         Math.max(1, ...renderedPages.map((item) => item.offsetWidth)) + 32;
-      const fitWidth = Math.max(1, doc.documentElement.clientWidth - 32) / Math.max(1, width - 32);
-      const height = Math.max(1, ...renderedPages.map((item) => item.offsetHeight));
-      const fitHeight = Math.max(1, doc.documentElement.clientHeight - 32) / height;
-      const scale = zoom === "width" ? fitWidth : zoom === "page" ? Math.min(fitWidth, fitHeight) : Number(zoom) / 100;
+      const fitWidth =
+        Math.max(1, doc.documentElement.clientWidth - 32) /
+        Math.max(1, width - 32);
+      const height = Math.max(
+        1,
+        ...renderedPages.map((item) => item.offsetHeight),
+      );
+      const fitHeight =
+        Math.max(1, doc.documentElement.clientHeight - 32) / height;
+      const scale =
+        zoom === "width"
+          ? fitWidth
+          : zoom === "page"
+            ? Math.min(fitWidth, fitHeight)
+            : Number(zoom) / 100;
       wrapper.style.zoom = String(scale);
       setZoomPercent(Math.round(scale * 100));
       if (current)
@@ -127,7 +139,9 @@ export function DocxReader({
         );
     }
     match?.setAttribute("data-active", "");
-    const matchPage = pages.current.findIndex((item) => match && item.contains(match));
+    const matchPage = pages.current.findIndex(
+      (item) => match && item.contains(match),
+    );
     if (matchPage >= 0) setPage(matchPage + 1);
     requestAnimationFrame(() => match?.scrollIntoView({ block: "center" }));
   }, [loaded, passage]);
@@ -168,22 +182,62 @@ export function DocxReader({
   }, [ready, documentId]);
 
   return (
-    <div ref={reader} className="absolute inset-0 flex min-h-0 flex-col bg-neutral-100">
-      <ReaderToolbar format="Word" pageCount={pageCount} currentPage={page} jump={goTo}
-        layout={layout} setLayout={setLayout} zoom={zoom} zoomPercent={zoomPercent} changeZoom={setZoom}>
-        <button type="button" className={menuItemClass} onClick={onSearch}>Search document</button>
-        <button type="button" className={menuItemClass} onClick={() => setDark(!dark)}>{dark ? "Light backdrop" : "Dark backdrop"}</button>
+    <div
+      ref={reader}
+      className="absolute inset-0 flex min-h-0 flex-col bg-neutral-100"
+    >
+      <ReaderToolbar
+        format="Word"
+        pageCount={pageCount}
+        currentPage={page}
+        jump={goTo}
+        layout={layout}
+        setLayout={setLayout}
+        zoom={zoom}
+        zoomPercent={zoomPercent}
+        changeZoom={setZoom}
+      >
+        <button type="button" className={menuItemClass} onClick={onSearch}>
+          Search document
+        </button>
+        <button
+          type="button"
+          className={menuItemClass}
+          onClick={() => setDark(!dark)}
+        >
+          {dark ? "Light backdrop" : "Dark backdrop"}
+        </button>
         {!getGuestSessionId() && (
-          <a href={"/api/docx/" + encodeURIComponent(documentId)} download={filename} className={menuItemClass}>Download Word document</a>
+          <a
+            href={"/api/docx/" + encodeURIComponent(documentId)}
+            download={filename}
+            className={menuItemClass}
+          >
+            Download Word document
+          </a>
         )}
         {document.fullscreenEnabled && (
-          <button type="button" className={menuItemClass} onClick={() => {
-            const action = document.fullscreenElement ? document.exitFullscreen() : reader.current?.requestFullscreen();
-            void action?.catch(() => setNotice("Fullscreen could not be opened."));
-          }}>Toggle fullscreen</button>
+          <button
+            type="button"
+            className={menuItemClass}
+            onClick={() => {
+              const action = document.fullscreenElement
+                ? document.exitFullscreen()
+                : reader.current?.requestFullscreen();
+              void action?.catch(() =>
+                setNotice("Fullscreen could not be opened."),
+              );
+            }}
+          >
+            Toggle fullscreen
+          </button>
         )}
       </ReaderToolbar>
-      {notice && <p role="status" className="px-3 py-1 text-xs">{notice}</p>}
+      {notice && (
+        <p role="status" className="px-3 py-1 text-xs">
+          {notice}
+        </p>
+      )}
       {!loaded && (
         <p className="absolute left-6 top-20 z-10 bg-white p-3" role="status">
           {error || "Opening Word document…"}

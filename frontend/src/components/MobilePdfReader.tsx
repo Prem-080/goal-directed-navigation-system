@@ -6,8 +6,6 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 
-
-
 const clampZoom = (percent: number) =>
   Math.min(300, Math.max(25, Math.round(percent)));
 function pageScale(
@@ -314,66 +312,75 @@ export function PdfReader({
       ref={readerFrame}
       className="flex h-full min-h-0 flex-col bg-neutral-100"
     >
-      <ReaderToolbar format="PDF" pageCount={pdf?.numPages ?? 0} currentPage={currentPage}
-        jump={jump} zoom={zoom} zoomPercent={zoomPercent} changeZoom={changeZoom}
-        layout={layout} setLayout={(next) => {
+      <ReaderToolbar
+        format="PDF"
+        pageCount={pdf?.numPages ?? 0}
+        currentPage={currentPage}
+        jump={jump}
+        zoom={zoom}
+        zoomPercent={zoomPercent}
+        changeZoom={changeZoom}
+        layout={layout}
+        setLayout={(next) => {
           setLayout(next);
           requestAnimationFrame(() => {
             if (next === "continuous")
-              viewport?.querySelector(`[data-pdf-page="${currentPage}"]`)?.scrollIntoView({ block: "start" });
+              viewport
+                ?.querySelector(`[data-pdf-page="${currentPage}"]`)
+                ?.scrollIntoView({ block: "start" });
             else viewport?.scrollTo(0, 0);
           });
-        }}>
-
-            <button type="button" className={menuItemClass} onClick={onSearch}>
-              Search document
-            </button>
-            <button
-              type="button"
+        }}
+      >
+        <button type="button" className={menuItemClass} onClick={onSearch}>
+          Search document
+        </button>
+        <button
+          type="button"
+          className={menuItemClass}
+          onClick={() => setDarkBackdrop((current) => !current)}
+        >
+          {darkBackdrop ? "Light backdrop" : "Dark backdrop"}
+        </button>
+        <button
+          type="button"
+          className={menuItemClass}
+          onClick={() => setRotation((current) => (current + 90) % 360)}
+        >
+          Rotate clockwise
+        </button>
+        {!getGuestSessionId() && (
+          <>
+            <a href={url} download={filename} className={menuItemClass}>
+              Download PDF
+            </a>
+            <a
+              href={url + `#page=${currentPage}`}
+              target="_blank"
+              rel="noreferrer"
               className={menuItemClass}
-              onClick={() => setDarkBackdrop((current) => !current)}
             >
-              {darkBackdrop ? "Light backdrop" : "Dark backdrop"}
-            </button>
-            <button
-              type="button"
-              className={menuItemClass}
-              onClick={() => setRotation((current) => (current + 90) % 360)}
-            >
-              Rotate clockwise
-            </button>
-            {!getGuestSessionId() && (
-              <>
-                <a href={url} download={filename} className={menuItemClass}>
-                  Download PDF
-                </a>
-                <a
-                  href={url + `#page=${currentPage}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={menuItemClass}
-                >
-                  Open original
-                </a>
-              </>
-            )}
-            {document.fullscreenEnabled && (
-              <button
-                type="button"
-                className={menuItemClass}
-                onClick={() => {
-                  const action = document.fullscreenElement
-                    ? document.exitFullscreen()
-                    : readerFrame.current?.requestFullscreen();
-                  void action?.catch(() =>
-                    setControlNotice("Fullscreen could not be opened."),
-                  );
-                }}
-              >
-                Toggle fullscreen
-              </button>
-            )}
-                </ReaderToolbar>
+              Open original
+            </a>
+          </>
+        )}
+        {document.fullscreenEnabled && (
+          <button
+            type="button"
+            className={menuItemClass}
+            onClick={() => {
+              const action = document.fullscreenElement
+                ? document.exitFullscreen()
+                : readerFrame.current?.requestFullscreen();
+              void action?.catch(() =>
+                setControlNotice("Fullscreen could not be opened."),
+              );
+            }}
+          >
+            Toggle fullscreen
+          </button>
+        )}
+      </ReaderToolbar>
       {controlNotice && (
         <p role="status" className="bg-white px-3 py-1 text-xs">
           {controlNotice}

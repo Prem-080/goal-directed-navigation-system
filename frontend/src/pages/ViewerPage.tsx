@@ -960,7 +960,10 @@ function ReaderWorkspace() {
                     title={outline.title}
                     passage={activeResult}
                     filename={outline.originalTitle || outline.title}
-                    onSearch={() => { setTool("search"); setMobilePane("tools"); }}
+                    onSearch={() => {
+                      setTool("search");
+                      setMobilePane("tools");
+                    }}
                   />
                 ) : (
                   <SourceReader
