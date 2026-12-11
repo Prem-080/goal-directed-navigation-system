@@ -62,7 +62,7 @@ async def start(request: Request, next: str = "/"):
     try:
         return await oauth.google.authorize_redirect(request, ORIGIN + "/api/auth/google/callback")
     except (HTTPError, OAuthError):
-        return RedirectResponse("/welcome?auth=unavailable", status_code=303)
+        return RedirectResponse("/login?auth=unavailable", status_code=303)
 
 
 @router.get("/google/callback")
@@ -73,11 +73,11 @@ async def callback(request: Request):
         token = await oauth.google.authorize_access_token(request)
         claims = token.get("userinfo") or {}
     except (HTTPError, OAuthError, ValueError):
-        return RedirectResponse("/welcome?auth=failed", status_code=303)
+        return RedirectResponse("/login?auth=failed", status_code=303)
     email = str(claims.get("email", "")).strip().casefold()
     if claims.get("email_verified") is not True or not claims.get("sub") or email not in ALLOWED:
         request.session.clear()
-        return RedirectResponse("/welcome?auth=denied", status_code=303)
+        return RedirectResponse("/login?auth=denied", status_code=303)
     next = request.session.pop("return_to", "/")
     request.session.clear()
     request.session["user"] = {"email": email, "name": str(claims.get("name") or email)[:100]}
