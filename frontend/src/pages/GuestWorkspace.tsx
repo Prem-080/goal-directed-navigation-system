@@ -20,6 +20,7 @@ const samples = [
 
 export function GuestWorkspace() {
   const sidebar = useRef<HTMLDialogElement>(null);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 64rem)");
     const closeOnDesktop = () => {
@@ -56,8 +57,17 @@ export function GuestWorkspace() {
     </>
   );
   return (
-    <div className="min-h-screen bg-white text-neutral-900 lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
-      <aside className="hidden flex-col border-r border-neutral-200 bg-neutral-100 p-5 lg:flex">
+    <div className={`min-h-screen bg-white text-neutral-900 ${desktopSidebarOpen ? "lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" : ""}`}>
+      <aside
+        id="guest-desktop-sidebar"
+        className={`group/guest-sidebar relative hidden flex-col border-r border-neutral-200 bg-neutral-100 p-5 ${desktopSidebarOpen ? "lg:flex" : ""}`}
+      >
+        <SidebarToggle
+          open
+          controls="guest-desktop-sidebar"
+          onClick={() => setDesktopSidebarOpen(false)}
+          className="absolute right-3 top-3 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover/guest-sidebar:opacity-100 focus-visible:opacity-100"
+        />
         {sidebarContent}
       </aside>
       <dialog
@@ -80,6 +90,14 @@ export function GuestWorkspace() {
       </dialog>
       <main className="min-w-0">
         <header className="flex min-h-16 items-center justify-between gap-3 px-5">
+          {!desktopSidebarOpen && (
+            <SidebarToggle
+              open={false}
+              controls="guest-desktop-sidebar"
+              onClick={() => setDesktopSidebarOpen(true)}
+              className="hidden lg:grid"
+            />
+          )}
           <SidebarToggle
             open={false}
             controls="guest-sidebar"
