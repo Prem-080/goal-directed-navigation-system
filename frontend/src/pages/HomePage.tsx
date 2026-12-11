@@ -8,7 +8,8 @@ import {
 } from "../components/OverflowMenu";
 import { ShareDocumentDialog } from "../components/ShareDocumentDialog";
 import { WorkspaceSidebar } from "../components/WorkspaceSidebar";
-import { loadSpaces, spacesKey, type Space } from "../utils/workspaceSpaces";
+import type { Space } from "../utils/workspaceSpaces";
+import { useWorkspaceSpaces } from "../hooks/useWorkspaceSpaces";
 import { primeReader } from "../api/preload";
 import { AnalysisDialog } from "../components/AnalysisDialog";
 import type { AnalysisProgress } from "../components/AnalysisDialog";
@@ -47,8 +48,7 @@ export function HomePage({
     }
   }, [location.hash, location.key]);
   const [params, setParams] = useSearchParams();
-  const [spaces, setSpaces] = useState(loadSpaces);
-  const [spaceError, setSpaceError] = useState("");
+  const { spaces, saveSpaces, spaceError, setSpaceError } = useWorkspaceSpaces();
   const [spaceName, setSpaceName] = useState("");
   const [spaceDescription, setSpaceDescription] = useState("");
   const [editingSpace, setEditingSpace] = useState<string>();
@@ -128,21 +128,9 @@ export function HomePage({
     null,
   );
 
-  function saveSpaces(next: Space[]) {
-    try {
-      localStorage.setItem(spacesKey, JSON.stringify(next));
-      setSpaces(next);
-      setSpaceError("");
-      return true;
-    } catch {
-      setSpaceError("Could not save Spaces on this device.");
-      return false;
-    }
-  }
-
   function updateMembership(space: Space, id: string, include: boolean) {
-    saveSpaces(
-      spaces.map((item) =>
+    return saveSpaces((current) =>
+      current.map((item) =>
         item.id === space.id
           ? {
               ...item,
@@ -155,8 +143,11 @@ export function HomePage({
     );
   }
 
-  function openSource(outline: Parameters<typeof primeReader>[0]) {
-    if (selectedSpace) updateMembership(selectedSpace, outline.id, true);
+  async function openSource(outline: Parameters<typeof primeReader>[0]) {
+    if (selectedSpace && !(await updateMembership(selectedSpace, outline.id, true))) {
+      setError("Source saved to My Library. Could not add it to this space.");
+      return;
+    }
     navigate(`/viewer/${outline.id}/overview`, {
       state: {
         outline,
@@ -245,13 +236,13 @@ export function HomePage({
     setParams(next, { replace: true });
   }, [documents, params, setParams]);
 
-  function renameSpace(space: Space, name: string) {
+  async function renameSpace(space: Space, name: string) {
     if (
-      !saveSpaces(
+      !await saveSpaces(
         spaces.map((item) => (item.id === space.id ? { ...item, name } : item)),
       )
     ) {
-      throw new Error("Could not save the space on this device.");
+      throw new Error("Could not save the space. Try again.");
     }
   }
 
@@ -289,7 +280,7 @@ export function HomePage({
         stage: "Preloading source viewer",
       });
       await primeReader(response.outline);
-      openSource(response.outline);
+      await openSource(response.outline);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to analyze URL");
     } finally {
@@ -311,7 +302,7 @@ export function HomePage({
         stage: "Preloading source viewer",
       });
       await primeReader(response.outline, file);
-      openSource(response.outline);
+      await openSource(response.outline);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to read this file");
     } finally {
@@ -592,7 +583,7 @@ export function HomePage({
       >
         <form
           className="space-y-4"
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
             const name = spaceName.trim();
             if (!name) return;
@@ -602,7 +593,7 @@ export function HomePage({
               ? { ...existing, name, description }
               : { id: crypto.randomUUID(), name, description, sources: [] };
             if (
-              saveSpaces(
+              await saveSpaces(
                 existing
                   ? spaces.map((item) => (item.id === space.id ? space : item))
                   : [space, ...spaces],
@@ -738,7 +729,7 @@ export function HomePage({
                 type="button"
                 key={space.id}
                 className={menuItemClass}
-                onClick={() => {
+                onClick={async () => {
                   if (!moveTarget) return;
                   const id = moveTarget.id;
                   const next = spaces.map((item) => ({
@@ -748,7 +739,7 @@ export function HomePage({
                         ? [...new Set([...item.sources, id])]
                         : item.sources.filter((source) => source !== id),
                   }));
-                  if (saveSpaces(next)) moveDialog.current?.close();
+                  if (await saveSpaces(next)) moveDialog.current?.close();
                 }}
               >
                 {space.name}

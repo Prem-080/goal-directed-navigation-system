@@ -12,7 +12,7 @@ import {
   SidebarToggle,
   WorkspaceSidebar,
 } from "../components/WorkspaceSidebar";
-import { loadSpaces, spacesKey } from "../utils/workspaceSpaces";
+import { useWorkspaceSpaces } from "../hooks/useWorkspaceSpaces";
 import { ChatComposer } from "../components/ChatComposer";
 import { DocumentChat } from "../components/DocumentChat";
 import { PdfReader } from "../components/MobilePdfReader";
@@ -361,7 +361,7 @@ function ReaderWorkspace() {
   const tool = tabs.find((tab) => tab.id === selectedTab)?.tool || "tools";
   const [question, setQuestion] = useState("");
   const [libraryOpen, setLibraryOpen] = useState(true);
-  const [spaces, setSpaces] = useState(loadSpaces);
+  const { spaces, saveSpaces, spaceError } = useWorkspaceSpaces();
   const [actionNotice, setActionNotice] = useState("");
   const [moveNotice, setMoveNotice] = useState(false);
   useEffect(() => {
@@ -381,22 +381,17 @@ function ReaderWorkspace() {
     setDocumentDialogMode(mode);
     documentDialog.current?.showModal();
   }
-  function moveDocument(spaceId: string) {
+  async function moveDocument(spaceId: string) {
     if (!documentId) return;
-    try {
-      const next = loadSpaces().map((space) => ({
-        ...space,
-        sources:
-          space.id === spaceId
-            ? [...new Set([...space.sources, documentId])]
-            : space.sources.filter((id) => id !== documentId),
-      }));
-      localStorage.setItem(spacesKey, JSON.stringify(next));
-      setSpaces(next);
+    const next = spaces.map((space) => ({
+      ...space,
+      sources: space.id === spaceId
+        ? [...new Set([...space.sources, documentId])]
+        : space.sources.filter((id) => id !== documentId),
+    }));
+    if (await saveSpaces(next)) {
       documentDialog.current?.close();
       setMoveNotice(true);
-    } catch {
-      setActionNotice("Could not save the space on this device.");
     }
   }
   async function deleteCurrentDocument() {
@@ -850,9 +845,9 @@ function ReaderWorkspace() {
                   Delete {outline.title} from your library?
                 </p>
               )}
-              {actionNotice && (
+              {(actionNotice || (documentDialogMode === "space" && spaceError)) && (
                 <p role="alert" className="mt-2 text-sm text-red-700">
-                  {actionNotice}
+                  {actionNotice || spaceError}
                 </p>
               )}
               <div className="mt-4 flex justify-end gap-2">

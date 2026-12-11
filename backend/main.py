@@ -6,10 +6,11 @@ from pathlib import Path
 import re
 import os
 from secrets import compare_digest
+from typing import Annotated
 from uuid import uuid4
 
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from . import google_auth
@@ -54,6 +55,56 @@ async def require_proxy_key(request: Request, call_next):
 
 
 google_auth.install(app)
+
+
+class SpaceRecord(BaseModel):
+    id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=1000)
+    sources: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(max_length=500)
+
+
+class SpaceChanges(BaseModel):
+    revision: int = Field(ge=0)
+    spaces: list[SpaceRecord] = Field(max_length=200)
+    requestToken: str | None = None
+    importLocal: bool = False
+
+
+def space_owner(request: Request):
+    user = google_auth.identity(request)
+    return user["email"] if user else "local-workspace"
+
+
+def spaces_response(revision, spaces):
+    return JSONResponse({"revision": revision, "spaces": spaces}, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/spaces")
+def get_spaces(request: Request):
+    return spaces_response(*storage.get_spaces(space_owner(request)))
+
+
+@app.post("/api/spaces")
+def update_spaces(request: Request, changes: SpaceChanges):
+    google_auth.require_request_token(request, changes.requestToken)
+    owner = space_owner(request)
+    revision, current = storage.get_spaces(owner)
+    if changes.revision != revision:
+        raise HTTPException(409, "Spaces changed on another device. Try again with the latest version.")
+    incoming = [space.model_dump() for space in changes.spaces]
+    if len({space["id"] for space in incoming}) != len(incoming):
+        raise HTTPException(422, "Spaces must have unique IDs.")
+    if changes.importLocal:
+        known = {space["id"] for space in current}
+        incoming = current + [space for space in incoming if space["id"] not in known]
+    if len(incoming) > 200:
+        raise HTTPException(422, "This account can store up to 200 spaces.")
+    if incoming == current:
+        return spaces_response(revision, current)
+    if not storage.save_spaces(owner, revision, incoming):
+        raise HTTPException(409, "Spaces changed on another device. Try again with the latest version.")
+    return spaces_response(revision + 1, incoming)
 
 
 def node_index(document, node_id):

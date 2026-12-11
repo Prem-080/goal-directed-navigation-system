@@ -2,13 +2,14 @@
 import hashlib
 import hmac
 import os
+from secrets import token_urlsafe
 from urllib.parse import urlsplit
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import APIRouter, HTTPException, Request
 from httpx import HTTPError
 from starlette.middleware.sessions import SessionMiddleware
-from starlette.responses import RedirectResponse
+from starlette.responses import JSONResponse, RedirectResponse
 
 router = APIRouter(prefix="/api/auth")
 ENABLED = os.getenv("FOLIO_GOOGLE_AUTH", "0") == "1"
@@ -45,9 +46,28 @@ def identity(request):
     return user if isinstance(user, dict) and user.get("email") in ALLOWED else None
 
 
+def require_request_token(request, supplied):
+    if not READY:
+        return
+    expected = request.session.get("request_token")
+    if not isinstance(supplied, str) or not expected or not hmac.compare_digest(expected.encode(), supplied.encode()):
+        raise HTTPException(403, "Invalid session request token.")
+
+
 @router.get("/status")
 def status(request: Request):
-    return {"mode": "google" if READY else "unavailable" if ENABLED else "workspace", "user": identity(request)}
+    user = identity(request)
+    token = None
+    if user:
+        token = request.session.get("request_token")
+        if not token:
+            token = token_urlsafe(32)
+            request.session["request_token"] = token
+    return JSONResponse(
+        {"mode": "google" if READY else "unavailable" if ENABLED else "workspace",
+         "user": user, "requestToken": token},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/google")
@@ -81,13 +101,18 @@ async def callback(request: Request):
     next = request.session.pop("return_to", "/")
     request.session.clear()
     request.session["user"] = {"email": email, "name": str(claims.get("name") or email)[:100]}
+    request.session["request_token"] = token_urlsafe(32)
     return RedirectResponse(next, status_code=303)
 
 
 @router.post("/logout")
-def logout(request: Request):
-    if request.headers.get("origin") != ORIGIN:
-        raise HTTPException(403, "Invalid request origin.")
+async def logout(request: Request):
+    if identity(request):
+        try:
+            body = await request.json()
+        except ValueError:
+            raise HTTPException(403, "Invalid session request token.") from None
+        require_request_token(request, body.get("requestToken") if isinstance(body, dict) else None)
     if READY:
         request.session.clear()
-    return {"signedOut": True}
+    return JSONResponse({"signedOut": True}, headers={"Cache-Control": "no-store"})

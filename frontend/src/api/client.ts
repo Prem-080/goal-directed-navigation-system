@@ -1,3 +1,4 @@
+import type { Space } from "../utils/workspaceSpaces";
 import type {
   AnalyzeResponse,
   SearchResponse,
@@ -92,7 +93,15 @@ async function track<T>(
   throw Error("Analysis took too long. Try a smaller document.");
 }
 
+type SpaceSnapshot = { revision: number; spaces: Space[] };
+
 export const api = {
+  getSpaces: () => request<SpaceSnapshot>("/spaces", { cache: "no-store" }),
+  saveSpaces: (revision: number, spaces: Space[], requestToken?: string | null, importLocal = false) =>
+    request<SpaceSnapshot>("/spaces", {
+      method: "POST",
+      body: JSON.stringify({ revision, spaces, requestToken, importLocal }),
+    }),
   analyze(
     url: string,
     update?: (stage: AnalysisStage) => void,
@@ -186,3 +195,4 @@ export const api = {
     return request("/health");
   },
 };
+

@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
-from sqlalchemy import JSON, LargeBinary, String, create_engine, inspect, select, text, update
+from sqlalchemy import JSON, Integer, LargeBinary, String, create_engine, inspect, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
@@ -47,6 +47,14 @@ class Document(Base):
     upload_key: Mapped[str | None] = mapped_column(String)
 
 
+class WorkspaceSpaces(Base):
+    __tablename__ = "workspace_spaces"
+
+    owner: Mapped[str] = mapped_column(String, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    spaces: Mapped[list] = mapped_column(JSON)
+
+
 class SQLite:
     def start(self):
         DATA.mkdir(exist_ok=True)
@@ -58,6 +66,26 @@ class SQLite:
                     connection.execute(text(f"ALTER TABLE documents ADD COLUMN {name} VARCHAR"))
             connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS documents_upload_key ON documents(upload_key)"))
             connection.execute(text("CREATE INDEX IF NOT EXISTS documents_fingerprint ON documents(fingerprint)"))
+
+    def get_spaces(self, owner):
+        with Session(engine) as session:
+            row = session.get(WorkspaceSpaces, owner)
+            return (row.revision, row.spaces) if row else (0, [])
+
+    def save_spaces(self, owner, revision, spaces):
+        try:
+            with Session(engine) as session, session.begin():
+                if revision == 0:
+                    session.add(WorkspaceSpaces(owner=owner, revision=1, spaces=spaces))
+                    return True
+                result = session.execute(update(WorkspaceSpaces).where(
+                    WorkspaceSpaces.owner == owner, WorkspaceSpaces.revision == revision,
+                ).values(revision=revision + 1, spaces=spaces))
+                return result.rowcount == 1
+        except IntegrityError:
+            if revision == 0 and self.get_spaces(owner)[0] != 0:
+                return False
+            raise
 
     def close(self):
         engine.dispose()
@@ -132,6 +160,25 @@ class MongoDB:
         self.client.admin.command("ping")
         self.db.documents.create_index("upload_key", unique=True, sparse=True)
         self.db.documents.create_index("fingerprint")
+
+    def get_spaces(self, owner):
+        row = self.db.workspace_spaces.find_one({"_id": owner})
+        return (row["revision"], row["spaces"]) if row else (0, [])
+
+    def save_spaces(self, owner, revision, spaces):
+        from pymongo.errors import DuplicateKeyError
+
+        if revision == 0:
+            try:
+                self.db.workspace_spaces.insert_one({"_id": owner, "revision": 1, "spaces": spaces})
+                return True
+            except DuplicateKeyError:
+                return False
+        result = self.db.workspace_spaces.update_one(
+            {"_id": owner, "revision": revision},
+            {"$set": {"spaces": spaces}, "$inc": {"revision": 1}},
+        )
+        return result.matched_count == 1
 
     def close(self):
         self.client.close()

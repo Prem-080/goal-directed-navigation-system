@@ -12,6 +12,7 @@ const GuestWorkspace = lazy(() =>
 
 type Status = {
   mode: "workspace" | "google" | "unavailable";
+  requestToken?: string | null;
   user: { email: string; name: string } | null;
 };
 const Auth = createContext<{
@@ -42,7 +43,12 @@ export function WorkspaceAuth({ children }: { children: ReactNode }) {
   }, []);
 
   async function signOut() {
-    const response = await fetch("/api/auth/logout", { method: "POST" });
+    const response = await fetch("/api/auth/logout", {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requestToken: status?.requestToken }),
+    });
     if (!response.ok) throw new Error("Could not sign out.");
     setStatus({ mode: "google", user: null });
     navigate("/", { replace: true });
@@ -74,3 +80,4 @@ export function RequireWorkspace() {
   if (status.mode !== "workspace" && !status.user) return <GuestWorkspace />;
   return <Outlet />;
 }
+
