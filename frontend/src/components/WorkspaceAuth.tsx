@@ -4,7 +4,11 @@ import { Outlet, useNavigate } from "react-router-dom";
 
 import { PageSkeleton } from "./PageSkeleton";
 
-const GuestWorkspace = lazy(() => import("../pages/GuestWorkspace").then((module) => ({ default: module.GuestWorkspace })));
+const GuestWorkspace = lazy(() =>
+  import("../pages/GuestWorkspace").then((module) => ({
+    default: module.GuestWorkspace,
+  })),
+);
 
 type Status = {
   mode: "workspace" | "google" | "unavailable";

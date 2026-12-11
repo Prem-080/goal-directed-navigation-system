@@ -20,7 +20,9 @@ export function SearchPage() {
   const [outline, setOutline] = useState<DocumentOutline | undefined>(
     location.state?.outline,
   );
-  const [loadingOutline, setLoadingOutline] = useState(!outline && Boolean(documentId));
+  const [loadingOutline, setLoadingOutline] = useState(
+    !outline && Boolean(documentId),
+  );
   const [query, setQuery] = useState("");
   const [goal, setGoal] = useState("");
   const [searchMode, setSearchMode] = useState<
@@ -110,7 +112,10 @@ export function SearchPage() {
       <div className="space-y-2">
         {loadingOutline && (
           <div role="status" aria-label="Loading document details">
-            <span aria-hidden="true" className="folio-skeleton h-4 w-52 max-w-full" />
+            <span
+              aria-hidden="true"
+              className="folio-skeleton h-4 w-52 max-w-full"
+            />
           </div>
         )}
         {outline && (
@@ -179,7 +184,9 @@ export function SearchPage() {
 
       {loading && (
         <div className="flex justify-center py-12">
-          <div className="w-full"><LoadingRows label="Searching document" /></div>
+          <div className="w-full">
+            <LoadingRows label="Searching document" />
+          </div>
         </div>
       )}
 

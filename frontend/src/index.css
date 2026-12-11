@@ -145,7 +145,7 @@ body {
 
 .folio-skeleton {
   display: block;
-  border-radius: .625rem;
+  border-radius: 0.625rem;
   background-color: var(--color-neutral-200);
 }
 
@@ -156,5 +156,7 @@ body {
 }
 
 @keyframes folio-skeleton-pulse {
-  50% { opacity: .55; }
+  50% {
+    opacity: 0.55;
+  }
 }

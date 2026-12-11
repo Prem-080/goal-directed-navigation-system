@@ -197,7 +197,11 @@ export function LoginPage() {
             </a>
           )}
           {!status && !failed && (
-            <div role="status" aria-label="Checking workspace access" className="mt-7">
+            <div
+              role="status"
+              aria-label="Checking workspace access"
+              className="mt-7"
+            >
               <span aria-hidden="true" className="folio-skeleton h-12 w-full" />
             </div>
           )}

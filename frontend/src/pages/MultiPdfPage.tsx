@@ -229,9 +229,13 @@ export function MultiPdfPage() {
                 {selected.length} selected
               </span>
             </legend>
-            {loadingDocuments ? <LoadingRows label="Loading PDFs" /> : documents.length === 0 ? (
+            {loadingDocuments ? (
+              <LoadingRows label="Loading PDFs" />
+            ) : documents.length === 0 ? (
               <p className="mt-2 text-sm text-neutral-600">
-                {documentLoadFailed ? "Could not load saved PDFs. Reload the page to try again." : "Analyze files to add them to this list."}
+                {documentLoadFailed
+                  ? "Could not load saved PDFs. Reload the page to try again."
+                  : "Analyze files to add them to this list."}
               </p>
             ) : (
               <div className="my-3 max-h-56 overflow-auto rounded-xl border border-neutral-200 p-1">
