@@ -885,17 +885,6 @@ function ReaderWorkspace() {
                   mobilePane === "source" ? "block" : "hidden",
                 )}
               >
-                {isPdf && activeResult && (
-                  <div className="absolute bottom-4 left-4 right-4 z-10 hidden md:block rounded-lg border border-primary-200 bg-white p-3 text-sm shadow">
-                    <strong>{activeResult.sourceLocation}</strong>
-                    <p className="line-clamp-3">
-                      <HighlightedText
-                        text={activeResult.content}
-                        query={query}
-                      />
-                    </p>
-                  </div>
-                )}
                 {isPdf ? (
                   cachedPdf && preloadedPdf?.documentId !== documentId ? (
                     <div className="pt-20 text-center">
@@ -914,6 +903,7 @@ function ReaderWorkspace() {
                       }
                       onPageChange={setPdfPage}
                       targetId={activeResult?.id}
+                      targetText={page ? activeResult?.content : undefined}
                       onSearch={() => {
                         setTool("search");
                         setMobilePane("tools");

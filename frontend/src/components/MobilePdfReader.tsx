@@ -3,7 +3,7 @@ import { ReaderSkeleton } from "./PageSkeleton";
 import { ReaderToolbar } from "./ReaderToolbar";
 import { menuItemClass } from "./OverflowMenu";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 
 const clampZoom = (percent: number) =>
@@ -21,6 +21,44 @@ function pageScale(
   return Number(zoom) / 100;
 }
 
+const normalizeMatch = (text: string) =>
+  text.normalize("NFKC").toLowerCase().replace(/[\s\u00ad]/gu, "");
+
+async function passagePolygons(source: PDFPageProxy, text: string, rotation: number) {
+  const needle = normalizeMatch(text);
+  if (!needle) return [];
+  const data = await source.getTextContent();
+  const viewport = source.getViewport({ scale: 1, rotation });
+  let pageText = "";
+  const runs = data.items.flatMap((item) => {
+    if (!("str" in item)) return [];
+    const start = pageText.length;
+    pageText += normalizeMatch(item.str);
+    return [{ item, start, end: pageText.length }];
+  });
+  const start = pageText.indexOf(needle);
+  if (start < 0) return [];
+  const end = start + needle.length;
+  return runs.flatMap(({ item, start: from, end: to }) => {
+    if (from >= end || to <= start || from === to || !item.width) return [];
+    const [a, b, c, d, x, y] = item.transform;
+    const length = Math.hypot(a, b) || 1;
+    const vertical = Math.hypot(c, d) || 1;
+    const height = item.height || vertical;
+    const ascent = data.styles[item.fontName]?.ascent ?? 0.85;
+    const left = (Math.max(from, start) - from) / (to - from) * item.width;
+    const right = (Math.min(to, end) - from) / (to - from) * item.width;
+    return [[left, ascent - 1], [right, ascent - 1], [right, ascent], [left, ascent]]
+      .map(([along, up]) => {
+        const [px, py] = viewport.convertToViewportPoint(
+          x + a / length * along + c / vertical * up * height,
+          y + b / length * along + d / vertical * up * height,
+        );
+        return [px / viewport.width * 100, py / viewport.height * 100].join(",");
+      }).join(" ");
+  });
+}
+
 const PdfPage = memo(function PdfPage({
   pdf,
   page,
@@ -30,6 +68,8 @@ const PdfPage = memo(function PdfPage({
   root,
   lazy,
   rotation,
+  matchText,
+  matchId,
 }: {
   pdf: PDFDocumentProxy;
   page: number;
@@ -39,6 +79,8 @@ const PdfPage = memo(function PdfPage({
   root: HTMLDivElement | null;
   lazy: boolean;
   rotation: number;
+  matchText?: string;
+  matchId?: string;
 }) {
   const wrapper = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -54,6 +96,33 @@ const PdfPage = memo(function PdfPage({
     observer.observe(wrapper.current);
     return () => observer.disconnect();
   }, [lazy, root]);
+
+  const highlighted = useRef<SVGGElement>(null);
+  const scrolledMatch = useRef<string>();
+  const [highlight, setHighlight] = useState<{ id?: string; text: string; rotation: number; polygons: string[] }>();
+  const polygons = highlight && highlight.id === matchId && highlight.text === matchText &&
+    highlight.rotation === rotation ? highlight.polygons : [];
+
+  useEffect(() => {
+    if (!matchText) return;
+    let active = true;
+    void pdf.getPage(page)
+      .then((source) => passagePolygons(source, matchText, (source.rotate + rotation) % 360))
+      .then((points) => {
+        if (active) setHighlight({ id: matchId, text: matchText, rotation, polygons: points });
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [pdf, page, matchText, matchId, rotation]);
+
+  useEffect(() => {
+    if (!matchId) scrolledMatch.current = undefined;
+    if (!root || !matchId || !polygons.length || scrolledMatch.current === matchId) return;
+    const box = highlighted.current?.getBoundingClientRect();
+    if (!box) return;
+    scrolledMatch.current = matchId;
+    root.scrollTop += box.top - root.getBoundingClientRect().top - root.clientHeight * 0.25;
+  }, [root, matchId, polygons]);
 
   const scale = pageScale(zoom, width, height, dimensions);
   const enabled = (!lazy || near) && width > 0;
@@ -102,12 +171,20 @@ const PdfPage = memo(function PdfPage({
     <div
       ref={wrapper}
       data-pdf-page={page}
-      className="mx-auto my-2 shrink-0 bg-white shadow-sm"
+      className="relative mx-auto my-2 shrink-0 bg-white shadow-sm"
       style={{
         width: dimensions.width * scale,
         height: dimensions.height * scale,
       }}
     >
+      {polygons.length > 0 && (
+        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full"
+          viewBox="0 0 100 100" preserveAspectRatio="none">
+          <g ref={highlighted} fill="#facc15" fillOpacity={0.42}>
+            {polygons.map((points, index) => <polygon key={index} points={points} />)}
+          </g>
+        </svg>
+      )}
       {failed ? (
         <p role="alert" className="p-3 text-sm">
           Page {page} could not render.
@@ -128,6 +205,7 @@ export function PdfReader({
   url,
   targetPage,
   targetId,
+  targetText,
   filename,
   onSearch,
   onPageChange,
@@ -136,6 +214,7 @@ export function PdfReader({
   filename: string;
   targetPage: number;
   targetId?: string;
+  targetText?: string;
   onSearch: () => void;
   onPageChange: (page: number) => void;
 }) {
@@ -423,6 +502,8 @@ export function PdfReader({
               root={viewport}
               lazy={layout === "continuous"}
               rotation={rotation}
+              matchText={number === targetPage ? targetText : undefined}
+              matchId={number === targetPage ? targetId : undefined}
             />
           ))
         ) : (
