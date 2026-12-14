@@ -22,9 +22,16 @@ function pageScale(
 }
 
 const normalizeMatch = (text: string) =>
-  text.normalize("NFKC").toLowerCase().replace(/[\s\u00ad]/gu, "");
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s\u00ad]/gu, "");
 
-async function passagePolygons(source: PDFPageProxy, text: string, rotation: number) {
+async function passagePolygons(
+  source: PDFPageProxy,
+  text: string,
+  rotation: number,
+) {
   const needle = normalizeMatch(text);
   if (!needle) return [];
   const data = await source.getTextContent();
@@ -46,16 +53,24 @@ async function passagePolygons(source: PDFPageProxy, text: string, rotation: num
     const vertical = Math.hypot(c, d) || 1;
     const height = item.height || vertical;
     const ascent = data.styles[item.fontName]?.ascent ?? 0.85;
-    const left = (Math.max(from, start) - from) / (to - from) * item.width;
-    const right = (Math.min(to, end) - from) / (to - from) * item.width;
-    return [[left, ascent - 1], [right, ascent - 1], [right, ascent], [left, ascent]]
+    const left = ((Math.max(from, start) - from) / (to - from)) * item.width;
+    const right = ((Math.min(to, end) - from) / (to - from)) * item.width;
+    return [
+      [left, ascent - 1],
+      [right, ascent - 1],
+      [right, ascent],
+      [left, ascent],
+    ]
       .map(([along, up]) => {
         const [px, py] = viewport.convertToViewportPoint(
-          x + a / length * along + c / vertical * up * height,
-          y + b / length * along + d / vertical * up * height,
+          x + (a / length) * along + (c / vertical) * up * height,
+          y + (b / length) * along + (d / vertical) * up * height,
         );
-        return [px / viewport.width * 100, py / viewport.height * 100].join(",");
-      }).join(" ");
+        return [(px / viewport.width) * 100, (py / viewport.height) * 100].join(
+          ",",
+        );
+      })
+      .join(" ");
   });
 }
 
@@ -99,29 +114,57 @@ const PdfPage = memo(function PdfPage({
 
   const highlighted = useRef<SVGGElement>(null);
   const scrolledMatch = useRef<string>();
-  const [highlight, setHighlight] = useState<{ id?: string; text: string; rotation: number; polygons: string[] }>();
-  const polygons = highlight && highlight.id === matchId && highlight.text === matchText &&
-    highlight.rotation === rotation ? highlight.polygons : [];
+  const [highlight, setHighlight] = useState<{
+    id?: string;
+    text: string;
+    rotation: number;
+    polygons: string[];
+  }>();
+  const polygons =
+    highlight &&
+    highlight.id === matchId &&
+    highlight.text === matchText &&
+    highlight.rotation === rotation
+      ? highlight.polygons
+      : [];
 
   useEffect(() => {
     if (!matchText) return;
     let active = true;
-    void pdf.getPage(page)
-      .then((source) => passagePolygons(source, matchText, (source.rotate + rotation) % 360))
+    void pdf
+      .getPage(page)
+      .then((source) =>
+        passagePolygons(source, matchText, (source.rotate + rotation) % 360),
+      )
       .then((points) => {
-        if (active) setHighlight({ id: matchId, text: matchText, rotation, polygons: points });
+        if (active)
+          setHighlight({
+            id: matchId,
+            text: matchText,
+            rotation,
+            polygons: points,
+          });
       })
       .catch(() => {});
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [pdf, page, matchText, matchId, rotation]);
 
   useEffect(() => {
     if (!matchId) scrolledMatch.current = undefined;
-    if (!root || !matchId || !polygons.length || scrolledMatch.current === matchId) return;
+    if (
+      !root ||
+      !matchId ||
+      !polygons.length ||
+      scrolledMatch.current === matchId
+    )
+      return;
     const box = highlighted.current?.getBoundingClientRect();
     if (!box) return;
     scrolledMatch.current = matchId;
-    root.scrollTop += box.top - root.getBoundingClientRect().top - root.clientHeight * 0.25;
+    root.scrollTop +=
+      box.top - root.getBoundingClientRect().top - root.clientHeight * 0.25;
   }, [root, matchId, polygons]);
 
   const scale = pageScale(zoom, width, height, dimensions);
@@ -178,10 +221,16 @@ const PdfPage = memo(function PdfPage({
       }}
     >
       {polygons.length > 0 && (
-        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full"
-          viewBox="0 0 100 100" preserveAspectRatio="none">
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 size-full"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+        >
           <g ref={highlighted} fill="#facc15" fillOpacity={0.42}>
-            {polygons.map((points, index) => <polygon key={index} points={points} />)}
+            {polygons.map((points, index) => (
+              <polygon key={index} points={points} />
+            ))}
           </g>
         </svg>
       )}
